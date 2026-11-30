@@ -79,6 +79,7 @@ apply_sysctl() {
 	emit net.core.netdev_max_backlog "$(get_key netdev_max_backlog)"
 	emit net.ipv4.tcp_congestion_control "$(get_key congestion)"
 	emit net.core.default_qdisc "$(get_key default_qdisc)"
+	emit net.ipv4.tcp_mtu_probing "$(get_key tcp_mtu_probing)"
 	emit vm.swappiness "$(get_key swappiness)"
 	emit vm.vfs_cache_pressure "$(get_key vfs_cache_pressure)"
 	emit vm.min_free_kbytes "$(get_key min_free_kbytes)"
