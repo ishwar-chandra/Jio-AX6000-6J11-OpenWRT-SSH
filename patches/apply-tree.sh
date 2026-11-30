@@ -64,10 +64,21 @@ if 'SUPPORTED_DEVICES := jiorouter,ax6000-jidu6j11' not in s:
         s,
         count=1,
     )
+if 'BOARD_NAME := jiorouter,ax6000-jidu6j11' not in s:
+    s = re.sub(
+        r'(?m)^([ \t]*)DEVICE_VARIANT := JIDU6J11[ \t]*$',
+        r'\1DEVICE_VARIANT := JIDU6J11\n\1BOARD_NAME := jiorouter,ax6000-jidu6j11',
+        s,
+        count=1,
+    )
 open(p, 'w').write(s)
 PY
 grep -q 'SUPPORTED_DEVICES := jiorouter,ax6000-jidu6j11' "$MK" || {
 	echo "apply-tree: SUPPORTED_DEVICES patch failed" >&2
+	exit 1
+}
+grep -q 'BOARD_NAME := jiorouter,ax6000-jidu6j11' "$MK" || {
+	echo "apply-tree: BOARD_NAME patch failed" >&2
 	exit 1
 }
 
