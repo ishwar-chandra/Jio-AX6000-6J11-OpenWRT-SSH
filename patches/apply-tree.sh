@@ -47,4 +47,26 @@ fi
 install -m 0644 "$(dirname "$0")/platform.sh" "$PLT"
 grep -q 'jiorouter_initial_setup' "$PLT" || { echo "apply-tree: platform.sh not installed" >&2; exit 1; }
 
-echo "apply-tree: patched DTS and platform.sh"
+# 3. image/ipq95xx.mk: the sysupgrade metadata must advertise the DTB
+#    compatible (comma form), not the hyphenated profile name, otherwise
+#    LuCI/sysupgrade rejects the image on the running device.
+MK=$SRC/target/linux/qualcommbe/image/ipq95xx.mk
+[ -f "$MK" ] || { echo "apply-tree: missing $MK" >&2; exit 1; }
+python3 - "$MK" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+if 'SUPPORTED_DEVICES := jiorouter,ax6000-jidu6j11' not in s:
+    s = s.replace(
+        "\tDEVICE_VARIANT := JIDU6J11",
+        "\tDEVICE_VARIANT := JIDU6J11\n\tSUPPORTED_DEVICES := jiorouter,ax6000-jidu6j11",
+        1,
+    )
+open(p, 'w').write(s)
+PY
+grep -q 'SUPPORTED_DEVICES := jiorouter,ax6000-jidu6j11' "$MK" || {
+	echo "apply-tree: SUPPORTED_DEVICES patch failed" >&2
+	exit 1
+}
+
+echo "apply-tree: patched DTS, platform.sh and SUPPORTED_DEVICES"
