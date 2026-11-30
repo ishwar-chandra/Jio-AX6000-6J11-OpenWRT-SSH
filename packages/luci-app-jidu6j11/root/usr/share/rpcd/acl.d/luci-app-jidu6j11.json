@@ -1,0 +1,25 @@
+{
+	"luci-app-jidu6j11": {
+		"description": "Grant access to the JIDU6J11 tuning page",
+		"read": {
+			"uci": [ "jidu6j11", "cpufreq", "wireless", "firewall", "system", "network", "dhcp" ],
+			"file": {
+				"/etc/config/jidu6j11": [ "read" ],
+				"/etc/init.d/jidu6j11": [ "read" ]
+			},
+			"ubus": {
+				"call": [ "service", "uci" ]
+			}
+		},
+		"write": {
+			"uci": [ "jidu6j11" ],
+			"file": {
+				"/etc/config/jidu6j11": [ "write" ],
+				"/etc/init.d/jidu6j11": [ "exec" ]
+			},
+			"ubus": {
+				"call": [ "service" ]
+			}
+		}
+	}
+}

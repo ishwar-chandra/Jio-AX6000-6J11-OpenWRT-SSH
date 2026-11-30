@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//
+// PSCI CPU idle states for JIDU6J11 (IPQ9574).
+//
+// Include from the board DTS and reference the states from each cpu node:
+//
+//     &CPU0 { cpu-idle-states = <&CPU_SLEEP_0 &CLUSTER_SLEEP_0>; };
+//     ... same for CPU1..CPU3 ...
+//
+// WARNING: the suspend parameters and latencies below are a starting point,
+// not verified values for this SoC. Do not ship until all three hold:
+//   1. /sys/devices/system/cpu/cpuidle/ contains state0..stateN
+//   2. state*/usage increments at idle
+//   3. the router survives a sustained load test without a hang or reboot
+// If any of those fail, keep CONFIG_ARM_PSCI_CPUIDLE off and ship the
+// 936 MHz frequency floor alone; that already lets thermal throttling work.
+
+/ {
+	idle-states {
+		entry-method = "psci";
+
+		CPU_SLEEP_0: cpu-sleep-0 {
+			compatible = "arm,idle-state";
+			local-timer-stop;
+			arm,psci-suspend-param = <0x0010000>;
+			entry-latency-us = <1000>;
+			exit-latency-us  = <2000>;
+			min-residency-us = <2500>;
+		};
+
+		CLUSTER_SLEEP_0: cluster-sleep-0 {
+			compatible = "arm,idle-state";
+			local-timer-stop;
+			arm,psci-suspend-param = <0x1010000>;
+			entry-latency-us = <2000>;
+			exit-latency-us  = <5000>;
+			min-residency-us = <10000>;
+		};
+	};
+};

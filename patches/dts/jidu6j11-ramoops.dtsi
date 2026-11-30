@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//
+// ramoops for JIDU6J11 (IPQ9574).
+//
+// Include from the board DTS:
+//     #include "jidu6j11-ramoops.dtsi"
+//
+// The address and size are PLACEHOLDERS. Before shipping, boot a device and
+// read /proc/iomem to find a window that is not used by the kernel, the
+// remoteproc regions or the NSS firmware. A wrong address here does not brick
+// the device, but it will either fail to probe or silently never capture.
+
+/ {
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		ramoops@5ff00000 {
+			compatible = "ramoops";
+			reg = <0x0 0x5ff00000 0x0 0x100000>;	/* 1 MiB */
+			no-map;
+
+			record-size  = <0x20000>;		/* 128 KiB panic/oops */
+			console-size = <0x20000>;		/* 128 KiB console */
+			pmsg-size    = <0x20000>;		/* 128 KiB userspace markers */
+			ftrace-size  = <0x0>;
+
+			/* Keep the last few crashes instead of overwriting one. */
+			max-reason   = <2>;
+		};
+	};
+};

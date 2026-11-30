@@ -1,0 +1,139 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# jidu6j11-thermal -- load-adaptive CPU ceiling guard.
+#
+# schedutil already does the load adaptation: it raises the CPU toward max_freq
+# under load and drops to min_freq (936 MHz) when idle. This daemon adds the
+# safety layer on top:
+#
+#   normal  -> ceiling = the profile's max (e.g. 2208 MHz)
+#   high    -> ceiling = thermal.freq_high   when the hottest zone >= temp_high
+#   max     -> ceiling = thermal.freq_max    when it reaches temp_max
+#
+# with hysteresis (restore only below temp_low) so it does not flap. It never
+# writes scaling_min_freq, so idle downclocking is unaffected.
+#
+# A nightly ceiling can be layered on top (schedule.*); it only lowers the
+# ceiling and never raises it.
+
+CFG=jidu6j11
+SYSFS=/sys/devices/system/cpu/cpufreq
+BASE=/var/run/jidu6j11-base-max
+MINF=/var/run/jidu6j11-min-freq
+
+log() { logger -t jidu6j11-thermal "$*"; }
+uget() { uci -q get "$CFG.$1" 2>/dev/null; }
+def() { local v; v=$(uget "$1"); [ -n "$v" ] || v="$2"; echo "$v"; }
+
+max_temp() {
+	local z v m=0
+	for z in /sys/class/thermal/thermal_zone*/temp; do
+		[ -r "$z" ] || continue
+		v=$(cat "$z" 2>/dev/null)
+		case "$v" in ''|*[!0-9-]*) continue ;; esac
+		[ "$v" -gt 1000 ] && v=$((v / 1000))
+		[ "$v" -gt "$m" ] && m=$v
+	done
+	echo "$m"
+}
+
+current_max() {
+	local p
+	p=$(ls -d "$SYSFS"/policy* 2>/dev/null | head -n 1)
+	[ -n "$p" ] && cat "$p/scaling_max_freq" 2>/dev/null
+}
+
+set_max() {
+	local p
+	for p in "$SYSFS"/policy*; do
+		[ -d "$p" ] || continue
+		[ -w "$p/scaling_max_freq" ] || continue
+		printf '%s\n' "$1" > "$p/scaling_max_freq" 2>/dev/null
+	done
+}
+
+# HHMM -> minutes past midnight, without relying on octal-safe arithmetic.
+to_min() {
+	local h m
+	h=$(printf '%s' "$1" | cut -c1-2)
+	m=$(printf '%s' "$1" | cut -c3-4)
+	h=${h#0}; m=${m#0}
+	[ -n "$h" ] || h=0
+	[ -n "$m" ] || m=0
+	echo $((h * 60 + m))
+}
+
+night_active() {
+	[ "$(def schedule.enabled 0)" = "1" ] || return 1
+	local s e n
+	s=$(to_min "$(def schedule.night_start 2300)")
+	e=$(to_min "$(def schedule.night_end 0700)")
+	n=$(to_min "$(date +%H%M 2>/dev/null)")
+	[ -n "$s" ] && [ -n "$e" ] && [ -n "$n" ] || return 1
+	if [ "$s" -le "$e" ]; then
+		[ "$n" -ge "$s" ] && [ "$n" -lt "$e" ]
+	else
+		[ "$n" -ge "$s" ] || [ "$n" -lt "$e" ]
+	fi
+}
+
+state=normal
+last=""
+
+while :; do
+	sleep "$(def thermal.interval 5)"
+
+	base=$(cat "$BASE" 2>/dev/null)
+	[ -n "$base" ] || base=$(current_max)
+	[ -n "$base" ] || continue
+
+	minf=$(cat "$MINF" 2>/dev/null)
+	[ -n "$minf" ] || minf=936000
+
+	# Disabled: restore the profile ceiling once, then idle.
+	if [ "$(def thermal.enabled 1)" = "0" ]; then
+		if [ "$last" != "$base" ]; then
+			set_max "$base"
+			last=$base
+		fi
+		continue
+	fi
+
+	low=$(def thermal.temp_low 70)
+	high=$(def thermal.temp_high 85)
+	crit=$(def thermal.temp_max 95)
+	cfh=$(def thermal.freq_high 1800000)
+	cfc=$(def thermal.freq_max 936000)
+
+	t=$(max_temp)
+
+	case "$state" in
+		normal) [ "$t" -ge "$high" ] && state=high ;;
+		high)   [ "$t" -le "$low" ] && state=normal
+		        [ "$t" -ge "$crit" ] && state=crit ;;
+		crit)   [ "$t" -le "$low" ] && state=normal ;;
+	esac
+
+	case "$state" in
+		high) cap=$cfh ;;
+		crit) cap=$cfc ;;
+		*)    cap=$base ;;
+	esac
+
+	# Never raise above the active profile, never drop below the floor.
+	[ "$cap" -gt "$base" ] && cap=$base
+	[ "$cap" -lt "$minf" ] && cap=$minf
+
+	if night_active; then
+		nc=$(def schedule.night_max_freq 1800000)
+		[ -n "$nc" ] && [ "$nc" -lt "$cap" ] && cap=$nc
+		[ "$cap" -lt "$minf" ] && cap=$minf
+	fi
+
+	if [ "$cap" != "$last" ]; then
+		set_max "$cap"
+		log "cpu ceiling -> $cap kHz (hottest ${t}C, state $state)"
+		last=$cap
+	fi
+done

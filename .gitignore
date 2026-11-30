@@ -1,0 +1,20 @@
+# Binaries and archives
+*.ubi
+*.bin
+*.itb
+*.img
+*.zip
+*.tar.gz
+
+# OS / Editor temporary files
+.DS_Store
+Thumbs.db
+*~
+*.swp
+.vscode/
+.idea/
+
+# Build kit
+/work/
+/dist/
+jidu6j11-build-kit.tar.gz

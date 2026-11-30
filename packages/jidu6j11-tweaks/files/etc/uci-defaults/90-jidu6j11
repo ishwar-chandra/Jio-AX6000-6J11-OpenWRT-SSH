@@ -1,0 +1,85 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# One-time seeding for jidu6j11-tweaks.
+#
+# This runs from /etc/uci-defaults on first boot and after a factory reset,
+# i.e. exactly when the ordinary defaults would be recreated. It only fills
+# in values that are still unset, so a user's own configuration is never
+# overwritten by an upgrade.
+
+CFG=jidu6j11
+
+seed() {
+	# $1 = uci path, $2 = value to set only when $1 is currently empty
+	[ -n "$(uci -q get "$1")" ] && return 0
+	[ -n "$2" ] || return 0
+	uci -q set "$1=$2"
+}
+
+# 1. Neither file may be world-readable: wireless holds plaintext PSKs.
+chmod 600 /etc/config/wireless 2>/dev/null
+chmod 600 /etc/config/network 2>/dev/null
+
+# 2. Wi-Fi regulatory domain and radio defaults.
+if [ "$(uci -q get "$CFG.wireless.enabled")" != "0" ]; then
+	country=$(uci -q get "$CFG.wireless.country")
+	tx2=$(uci -q get "$CFG.wireless.txpower_2g")
+	tx5=$(uci -q get "$CFG.wireless.txpower_5g")
+	ht2=$(uci -q get "$CFG.wireless.htmode_2g")
+	ht5=$(uci -q get "$CFG.wireless.htmode_5g")
+	enc=$(uci -q get "$CFG.wireless.encryption")
+	pmf=$(uci -q get "$CFG.wireless.pmf")
+
+	for r in $(uci -q show wireless 2>/dev/null | \
+		sed -n 's/^wireless\.\(radio[0-9][0-9]*\)=wifi-device$/\1/p'); do
+		seed "wireless.$r.country" "$country"
+		case "$(uci -q get "wireless.$r.band")" in
+			2g) seed "wireless.$r.txpower" "$tx2"; seed "wireless.$r.htmode" "$ht2" ;;
+			5g) seed "wireless.$r.txpower" "$tx5"; seed "wireless.$r.htmode" "$ht5" ;;
+		esac
+	done
+
+	for i in $(uci -q show wireless 2>/dev/null | \
+		sed -n 's/^wireless\.\([^.=]*\)=wifi-iface$/\1/p'); do
+		case "$(uci -q get "wireless.$i.mode")" in
+			ap|mesh) seed "wireless.$i.encryption" "$enc"; seed "wireless.$i.pmf" "$pmf" ;;
+		esac
+	done
+fi
+
+# 3. IPv6 seeds. Only applied where the option has never been set.
+if [ "$(uci -q get "$CFG.ipv6.enabled")" != "0" ]; then
+	seed network.lan.ip6assign "$(uci -q get "$CFG.ipv6.lan_ip6assign")"
+	seed dhcp.lan.ra "$(uci -q get "$CFG.ipv6.ra")"
+fi
+
+# 4. LED defaults. The three LEDs exist in the device tree but the image ships
+#    no led configuration, so they do nothing. Seed only if none exist.
+if ! uci -q show system 2>/dev/null | grep -q '=led$'; then
+	uci -q batch <<EOF
+add system led
+set system.@led[-1].name='blue:status'
+set system.@led[-1].default='1'
+set system.@led[-1].trigger='default-on'
+add system led
+set system.@led[-1].name='green:status'
+set system.@led[-1].sysfs='green:status'
+set system.@led[-1].trigger='netdev'
+set system.@led[-1].dev='br-lan'
+set system.@led[-1].default='0'
+add system led
+set system.@led[-1].name='red:status'
+set system.@led[-1].sysfs='red:status'
+set system.@led[-1].trigger='phy1tx'
+set system.@led[-1].default='0'
+EOF
+	uci -q commit system 2>/dev/null
+fi
+
+uci -q commit wireless 2>/dev/null
+uci -q commit network 2>/dev/null
+uci -q commit dhcp 2>/dev/null
+
+# Always succeed, otherwise the uci-defaults framework keeps this script.
+exit 0

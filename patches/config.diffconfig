@@ -1,0 +1,87 @@
+# diffconfig fragment for the next JIDU6J11 build.
+#
+# Apply on top of the fork's existing .config, then `make defconfig`.
+# Keep kmod-nft-offload, kmod-nf-flow, kmod-ifb, kmod-sched-cake and the
+# ath11k firmware/board-data packages.
+
+# ---- new configuration surface -------------------------------------------
+CONFIG_PACKAGE_jidu6j11-tweaks=y
+CONFIG_PACKAGE_luci-app-jidu6j11=y
+CONFIG_PACKAGE_luci-ssl=y
+CONFIG_PACKAGE_kmod-tcp-bbr=m
+CONFIG_PACKAGE_sqm-scripts=m
+CONFIG_PACKAGE_luci-app-sqm=m
+
+# ---- feature parity with the earlier release image ------------------------
+CONFIG_PACKAGE_kmod-jool-netfilter=y
+CONFIG_PACKAGE_jool-tools-netfilter=y
+CONFIG_PACKAGE_tc-full=y
+CONFIG_PACKAGE_htop=y
+
+# ---- unused filesystems ---------------------------------------------------
+# btrfs is what loads 30-fs-btrfs at every boot today.
+# CONFIG_PACKAGE_kmod-fs-btrfs is not set
+# CONFIG_PACKAGE_kmod-fs-exfat is not set
+# CONFIG_PACKAGE_kmod-fs-ext4 is not set
+# CONFIG_PACKAGE_kmod-fs-ntfs is not set
+# CONFIG_PACKAGE_kmod-fs-ntfs3 is not set
+# CONFIG_PACKAGE_kmod-fs-vfat is not set
+# CONFIG_PACKAGE_kmod-fuse is not set
+
+# ---- unused USB stack -----------------------------------------------------
+# CONFIG_PACKAGE_kmod-usb-core is not set
+# CONFIG_PACKAGE_kmod-usb-common is not set
+# CONFIG_PACKAGE_kmod-usb-dwc3 is not set
+# CONFIG_PACKAGE_kmod-usb-dwc3-qcom is not set
+# CONFIG_PACKAGE_kmod-usb-xhci-hcd is not set
+# CONFIG_PACKAGE_kmod-usb3 is not set
+# CONFIG_PACKAGE_kmod-usb-storage is not set
+# CONFIG_PACKAGE_kmod-usb-storage-uas is not set
+# CONFIG_PACKAGE_kmod-usb-hid is not set
+# CONFIG_PACKAGE_kmod-usb-net is not set
+# CONFIG_PACKAGE_kmod-usb-net-cdc-ether is not set
+# CONFIG_PACKAGE_kmod-usb-net-cdc-ncm is not set
+# CONFIG_PACKAGE_kmod-usb-net-ipheth is not set
+# CONFIG_PACKAGE_kmod-usb-net-qmi-wwan is not set
+# CONFIG_PACKAGE_kmod-usb-net-rndis is not set
+# CONFIG_PACKAGE_kmod-usb-net-rtl8152 is not set
+# CONFIG_PACKAGE_kmod-usb-serial is not set
+# CONFIG_PACKAGE_kmod-usb-serial-option is not set
+# CONFIG_PACKAGE_kmod-usb-serial-wwan is not set
+# CONFIG_PACKAGE_kmod-usb-wdm is not set
+# CONFIG_PACKAGE_kmod-usbmon is not set
+# CONFIG_PACKAGE_r8152-firmware is not set
+
+# ---- unused tunnel / VPN / legacy transports ------------------------------
+# CONFIG_PACKAGE_kmod-ipsec is not set
+# CONFIG_PACKAGE_kmod-ipsec4 is not set
+# CONFIG_PACKAGE_kmod-ipsec6 is not set
+# CONFIG_PACKAGE_kmod-pptp is not set
+# CONFIG_PACKAGE_kmod-l2tp is not set
+# CONFIG_PACKAGE_kmod-bonding is not set
+# CONFIG_PACKAGE_kmod-nf-ipvs is not set
+
+# ---- legacy conntrack ALGs: SIP/H323/IRC/PPTP/Amanda/SANE/SNMP/TFTP ------
+# This set is a long-standing CVE surface and is not needed on a home router.
+# CONFIG_PACKAGE_kmod-nf-nathelper is not set
+# CONFIG_PACKAGE_kmod-nf-nathelper-amanda is not set
+# CONFIG_PACKAGE_kmod-nf-nathelper-broadcast is not set
+# CONFIG_PACKAGE_kmod-nf-nathelper-extra is not set
+# CONFIG_PACKAGE_kmod-nf-nathelper-h323 is not set
+# CONFIG_PACKAGE_kmod-nf-nathelper-irc is not set
+# CONFIG_PACKAGE_kmod-nf-nathelper-netbios is not set
+# CONFIG_PACKAGE_kmod-nf-nathelper-pptp is not set
+# CONFIG_PACKAGE_kmod-nf-nathelper-sane is not set
+# CONFIG_PACKAGE_kmod-nf-nathelper-sip is not set
+# CONFIG_PACKAGE_kmod-nf-nathelper-snmp is not set
+# CONFIG_PACKAGE_kmod-nf-nathelper-tftp is not set
+
+# ---- image weight --------------------------------------------------------
+# CONFIG_PACKAGE_btop is not set
+# CONFIG_PACKAGE_e2fsprogs is not set
+# CONFIG_PACKAGE_libstdcpp6 is not set
+# tc-full and htop are kept: they are in the patch set by user request.
+
+# ---- keep diagnostic tools that are worth their size ---------------------
+CONFIG_PACKAGE_ethtool=y
+CONFIG_PACKAGE_iw-full=y

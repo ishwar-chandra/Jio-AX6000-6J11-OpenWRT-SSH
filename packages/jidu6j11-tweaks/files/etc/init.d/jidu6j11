@@ -1,0 +1,431 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# jidu6j11 -- apply the tunables in /etc/config/jidu6j11.
+#
+# Ordering: START=21 runs after sysctl (S11) and after cpufreq (S19), so the
+# generated fragment is applied last and the frequency floor owned by this
+# package wins over the cpufreq profile defaults.
+#
+# /etc/sysctl.d/99-jidu6j11.conf is a generated artifact. It is rewritten on
+# every start/reload and must never be preserved across sysupgrade.
+
+START=21
+STOP=90
+USE_PROCD=1
+
+. /lib/functions.sh
+
+CFG=jidu6j11
+GEN_SYSCTL=/etc/sysctl.d/99-jidu6j11.conf
+LOG_DIR=/overlay/jidu6j11-logs
+BASE_FREQ=/var/run/jidu6j11-base-max
+MIN_FREQ=/var/run/jidu6j11-min-freq
+CRON=/etc/crontabs/root
+CRON_MARK='# jidu6j11: persistent log mirror'
+
+log() { logger -t jidu6j11 "$*"; }
+warn() { log "WARN: $*"; }
+
+uget() { uci -q get "$CFG.$1" 2>/dev/null; }
+
+active_profile() {
+	local p
+	p=$(uget settings.profile)
+	[ -n "$p" ] || p=default
+	echo "$p"
+}
+
+# Resolve a tunable: explicit override -> active profile -> 'default'.
+get_key() {
+	local k="$1" v p
+	p=$(active_profile)
+	v=$(uget "override.$k")
+	[ -n "$v" ] && { echo "$v"; return 0; }
+	v=$(uget "$p.$k")
+	[ -n "$v" ] && { echo "$v"; return 0; }
+	uget "default.$k"
+}
+
+# A section is enabled unless its 'enabled' option is explicitly 0.
+section_enabled() {
+	[ "$(uget "$1.enabled")" = "0" ] && return 1
+	return 0
+}
+
+###########################################################################
+# generated sysctl fragment
+###########################################################################
+
+emit() {
+	# $1 = sysctl key, $2 = value. Skip 'auto' so the kernel default stands.
+	[ -n "$2" ] || return 0
+	[ "$2" = "auto" ] && return 0
+	printf '%s = %s\n' "$1" "$2" >> "$GEN_SYSCTL"
+}
+
+apply_sysctl() {
+	: > "$GEN_SYSCTL"
+
+	if section_enabled debug; then
+		emit kernel.panic "$(uget debug.kernel_panic)"
+		emit kernel.panic_on_warn "$(uget debug.panic_on_warn)"
+		emit kernel.panic_on_oops "$(uget debug.panic_on_oops)"
+	fi
+
+	emit net.ipv4.tcp_rmem "$(get_key tcp_rmem)"
+	emit net.ipv4.tcp_wmem "$(get_key tcp_wmem)"
+	emit net.ipv4.tcp_mem "$(get_key tcp_mem)"
+	emit net.core.netdev_max_backlog "$(get_key netdev_max_backlog)"
+	emit net.ipv4.tcp_congestion_control "$(get_key congestion)"
+	emit net.core.default_qdisc "$(get_key default_qdisc)"
+	emit vm.swappiness "$(get_key swappiness)"
+	emit vm.vfs_cache_pressure "$(get_key vfs_cache_pressure)"
+	emit vm.min_free_kbytes "$(get_key min_free_kbytes)"
+	emit net.netfilter.nf_conntrack_tcp_timeout_established "$(get_key conntrack_established)"
+	emit net.netfilter.nf_conntrack_tcp_timeout_time_wait "$(get_key conntrack_time_wait)"
+	emit net.netfilter.nf_conntrack_tcp_timeout_fin_wait "$(get_key conntrack_fin_wait)"
+	emit net.netfilter.nf_conntrack_tcp_timeout_close_wait "$(get_key conntrack_close_wait)"
+	emit net.netfilter.nf_conntrack_udp_timeout "$(get_key conntrack_udp)"
+	emit net.netfilter.nf_conntrack_udp_timeout_stream "$(get_key conntrack_udp_stream)"
+	emit net.netfilter.nf_conntrack_checksum "$(get_key conntrack_checksum)"
+
+	[ -s "$GEN_SYSCTL" ] || return 0
+
+	if sysctl -p "$GEN_SYSCTL" >/dev/null 2>&1; then
+		return 0
+	fi
+
+	# Fallback: write /proc directly (sysctl may be absent on minimal builds).
+	local k v p
+	while IFS= read -r line; do
+		case "$line" in ''|'#'*) continue ;; esac
+		k=${line%% = *}
+		v=${line#* = }
+		p="/proc/sys/$(echo "$k" | tr . /)"
+		[ -e "$p" ] && printf '%s\n' "$v" > "$p" 2>/dev/null
+	done < "$GEN_SYSCTL"
+}
+
+###########################################################################
+# CPU frequency
+###########################################################################
+
+freq_ok() { grep -qw "$2" "$1/scaling_available_frequencies" 2>/dev/null; }
+
+# Profile -> "min_freq max_freq". The 936 MHz floor is the hardware minimum;
+# keeping it lets the cpufreq cooling device use its full throttling range.
+profile_range() {
+	case "$1" in
+		eco)         echo "936000 1200000" ;;
+		balanced)    echo "936000 1800000" ;;
+		performance) echo "936000 2208000" ;;
+		*)           echo "" ;;
+	esac
+}
+
+apply_cpu() {
+	section_enabled cpu || return 0
+
+	local profile governor minf maxf boost p hwmin range
+
+	profile=$(uget cpu.profile)
+	governor=$(uget cpu.governor)
+	minf=$(uget cpu.min_freq)
+	maxf=$(uget cpu.max_freq)
+	boost=$(uget cpu.boost)
+
+	# Derive the range from the profile unless min_freq/max_freq are set
+	# explicitly. This works with or without the external cpufreq package.
+	range=$(profile_range "$profile")
+	if [ -n "$range" ]; then
+		[ -n "$minf" ] || minf=${range% *}
+		[ -n "$maxf" ] || maxf=${range#* }
+	fi
+
+	# Publish the profile range for the thermal daemon, which restores the
+	# ceiling to $maxf once the SoC cools down.
+	[ -n "$maxf" ] && printf '%s\n' "$maxf" > "$BASE_FREQ" 2>/dev/null
+	[ -n "$minf" ] && printf '%s\n' "$minf" > "$MIN_FREQ" 2>/dev/null
+
+	# Hand the profile selection to the cpufreq package when it exists.
+	case "$profile" in
+		''|none|keep) ;;
+		*)
+			if [ -x /etc/init.d/cpufreq ]; then
+				if [ "$(uci -q get cpufreq.settings.profile)" != "$profile" ]; then
+					uci -q set "cpufreq.settings.profile=$profile"
+					uci -q commit cpufreq
+				fi
+				/etc/init.d/cpufreq reload >/dev/null 2>&1 || \
+					/etc/init.d/cpufreq restart >/dev/null 2>&1
+			fi
+			;;
+	esac
+
+	for p in /sys/devices/system/cpu/cpufreq/policy*; do
+		[ -d "$p" ] || continue
+
+		# Relax the floor first so a lower ceiling is accepted.
+		hwmin=$(cat "$p/cpuinfo_min_freq" 2>/dev/null)
+		[ -n "$hwmin" ] && printf '%s\n' "$hwmin" > "$p/scaling_min_freq" 2>/dev/null
+
+		if [ -n "$maxf" ] && freq_ok "$p" "$maxf"; then
+			printf '%s\n' "$maxf" > "$p/scaling_max_freq" 2>/dev/null
+		fi
+		if [ -n "$minf" ] && freq_ok "$p" "$minf"; then
+			printf '%s\n' "$minf" > "$p/scaling_min_freq" 2>/dev/null
+		fi
+		if [ -n "$governor" ] && \
+		   grep -qw "$governor" "$p/scaling_available_governors" 2>/dev/null; then
+			printf '%s\n' "$governor" > "$p/scaling_governor" 2>/dev/null
+		fi
+	done
+
+	if [ -n "$boost" ] && [ -w /sys/devices/system/cpu/cpufreq/policy0/boost ]; then
+		printf '%s\n' "$boost" > /sys/devices/system/cpu/cpufreq/policy0/boost 2>/dev/null
+	fi
+}
+
+###########################################################################
+# zram swap
+###########################################################################
+
+zram_size_bytes() {
+	local mb pct mem_kb
+	mb=$(uget zram.size_mb)
+	pct=$(uget zram.size_percent)
+	mem_kb=$(awk '/^MemTotal:/{print $2}' /proc/meminfo 2>/dev/null)
+	[ -n "$mem_kb" ] || mem_kb=0
+
+	case "$mb" in
+		''|*[!0-9]*) mb=0 ;;
+	esac
+
+	if [ "$mb" -gt 0 ]; then
+		echo $((mb * 1024 * 1024))
+		return 0
+	fi
+
+	case "$pct" in
+		''|*[!0-9]*) pct=50 ;;
+	esac
+	echo $((mem_kb * 1024 * pct / 100))
+}
+
+apply_zram() {
+	section_enabled zram || return 0
+	[ -e /sys/block/zram0 ] || { warn "zram0 not present"; return 0; }
+
+	local comp cur used size_bytes sz_mb
+
+	comp=$(uget zram.compressor)
+	size_bytes=$(zram_size_bytes)
+	sz_mb=$((size_bytes / 1024 / 1024))
+
+	# Keep the stock zram init in agreement about the size.
+	if [ "$(uci -q get system.@system[0].zram_size_mb)" != "$sz_mb" ]; then
+		uci -q set "system.@system[0].zram_size_mb=$sz_mb"
+		uci -q commit system
+	fi
+
+	[ -w /sys/block/zram0/comp_algorithm ] || return 0
+
+	cur=$(sed -n 's/.*\[\(.*\)\].*/\1/p' /sys/block/zram0/comp_algorithm 2>/dev/null)
+	[ -n "$comp" ] || comp="$cur"
+	[ "$cur" = "$comp" ] && return 0
+
+	# Changing the compressor needs a reset; refuse while swap holds data.
+	used=$(awk '$1=="/dev/zram0"{print $3}' /proc/swaps 2>/dev/null)
+	case "$used" in
+		''|*[!0-9]*) used=0 ;;
+	esac
+	if [ "$used" != "0" ]; then
+		warn "zram holds data; not changing compressor to $comp"
+		return 0
+	fi
+
+	swapoff /dev/zram0 2>/dev/null
+	printf '1\n' > /sys/block/zram0/reset 2>/dev/null
+	printf '%s\n' "$comp" > /sys/block/zram0/comp_algorithm 2>/dev/null
+	printf '%s\n' "$size_bytes" > /sys/block/zram0/disksize 2>/dev/null
+	mkswap /dev/zram0 >/dev/null 2>&1
+	swapon -p 100 /dev/zram0 2>/dev/null || swapon /dev/zram0 2>/dev/null
+	log "zram reconfigured: compressor=$comp size=$size_bytes"
+}
+
+###########################################################################
+# firewall flow offloading
+###########################################################################
+
+apply_flow() {
+	section_enabled flow || return 0
+
+	local off hw
+	off=$(uget flow.offload);   [ -n "$off" ] || off=1
+	hw=$(uget flow.offload_hw); [ -n "$hw" ] || hw=0
+
+	if [ "$(uci -q get firewall.@defaults[0].flow_offloading)" = "$off" ] && \
+	   [ "$(uci -q get firewall.@defaults[0].flow_offloading_hw)" = "$hw" ]; then
+		return 0
+	fi
+
+	uci -q set "firewall.@defaults[0].flow_offloading=$off"
+	uci -q set "firewall.@defaults[0].flow_offloading_hw=$hw"
+	uci -q commit firewall
+	/etc/init.d/firewall reload >/dev/null 2>&1
+}
+
+###########################################################################
+# logging
+###########################################################################
+
+install_persist_cron() {
+	local iv
+	iv=$(uget log.interval)
+	case "$iv" in
+		''|*[!0-9]*) iv=5 ;;
+	esac
+
+	[ -f "$CRON" ] || { mkdir -p /etc/crontabs; : > "$CRON"; }
+	grep -qF "$CRON_MARK" "$CRON" 2>/dev/null && return 0
+
+	printf '*/%s * * * * mkdir -p %s; cp -f /tmp/log/messages %s/messages.last 2>/dev/null %s\n' \
+		"$iv" "$LOG_DIR" "$LOG_DIR" "$CRON_MARK" >> "$CRON"
+	/etc/init.d/cron restart >/dev/null 2>&1
+}
+
+remove_persist_cron() {
+	[ -f "$CRON" ] || return 0
+	grep -qF "$CRON_MARK" "$CRON" 2>/dev/null || return 0
+	grep -vF "$CRON_MARK" "$CRON" > "$CRON.new" && mv "$CRON.new" "$CRON"
+	/etc/init.d/cron restart >/dev/null 2>&1
+}
+
+apply_log() {
+	section_enabled log || return 0
+
+	local size
+	size=$(uget log.log_size)
+	[ -n "$size" ] || size=512
+
+	if [ "$(uci -q get system.@system[0].log_size)" != "$size" ]; then
+		uci -q set "system.@system[0].log_size=$size"
+		uci -q commit system
+		/etc/init.d/log restart >/dev/null 2>&1
+	fi
+
+	if [ "$(uget log.persistent)" = "1" ]; then
+		install_persist_cron
+	else
+		remove_persist_cron
+	fi
+}
+
+###########################################################################
+# crash forensics / watchdog
+###########################################################################
+
+harvest_pstore() {
+	[ "$(uget debug.harvest_pstore)" = "0" ] && return 0
+	[ -d /sys/fs/pstore ] || return 0
+
+	local f found=0
+	mkdir -p "$LOG_DIR" 2>/dev/null
+
+	for f in /sys/fs/pstore/dmesg-ramoops-* /sys/fs/pstore/console-ramoops-*; do
+		[ -f "$f" ] || continue
+		found=1
+		cp -f "$f" "$LOG_DIR/$(basename "$f").$(date +%s)" 2>/dev/null && \
+			rm -f "$f" 2>/dev/null
+	done
+
+	[ "$found" = "1" ] && warn "previous crash captured under $LOG_DIR"
+}
+
+apply_watchdog() {
+	section_enabled watchdog || return 0
+
+	local t cur
+	t=$(uget watchdog.timeout)
+	[ -n "$t" ] || return 0
+	[ -w /sys/class/watchdog/watchdog0/timeout ] || return 0
+
+	cur=$(cat /sys/class/watchdog/watchdog0/timeout 2>/dev/null)
+	[ "$cur" = "$t" ] && return 0
+
+	printf '%s\n' "$t" > /sys/class/watchdog/watchdog0/timeout 2>/dev/null || \
+		warn "could not change watchdog timeout"
+}
+
+###########################################################################
+# IPv6 sanity check (never rewrites network config)
+###########################################################################
+
+check_ipv6() {
+	[ "$(uget ipv6.enabled)" = "0" ] && return 0
+	[ "$(uci -q get dhcp.lan.ra)" != "server" ] && return 0
+	[ "$(uci -q get network.lan.ip6assign)" = "0" ] && return 0
+
+	# BusyBox ip has no -6 flag; use -f inet6.
+	if ! ip -f inet6 route show default 2>/dev/null | grep -q .; then
+		warn "LAN advertises IPv6 but the uplink has no default IPv6 route"
+	fi
+}
+
+###########################################################################
+# entry points
+###########################################################################
+
+apply_all() {
+	apply_sysctl
+	apply_cpu
+	apply_zram
+	apply_flow
+	apply_log
+	apply_watchdog
+	harvest_pstore
+	check_ipv6
+}
+
+start_service() {
+	if [ "$(uci -q get "$CFG.settings.enabled")" = "0" ]; then
+		log "disabled by UCI"
+		return 0
+	fi
+
+	apply_all
+	log "applied profile '$(active_profile)'"
+
+	# The thermal guard always runs; it honours thermal.enabled itself, so
+	# toggling that option needs only a reload, not a service restart.
+	[ -x /usr/sbin/jidu6j11-thermal ] || return 0
+
+	procd_open_instance thermal
+	procd_set_param command /usr/sbin/jidu6j11-thermal
+	procd_set_param respawn 3600 5 5
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+reload() {
+	if [ "$(uci -q get "$CFG.settings.enabled")" = "0" ]; then
+		log "disabled by UCI"
+		return 0
+	fi
+	apply_all
+	log "reloaded profile '$(active_profile)'"
+}
+
+stop_service() {
+	rm -f "$GEN_SYSCTL"
+	local f
+	for f in /etc/sysctl.d/10-default.conf \
+	         /etc/sysctl.d/11-br-netfilter.conf \
+	         /etc/sysctl.d/11-nf-conntrack.conf; do
+		[ -f "$f" ] && sysctl -p "$f" >/dev/null 2>&1
+	done
+	remove_persist_cron
+	log "stopped; stock sysctl restored"
+}

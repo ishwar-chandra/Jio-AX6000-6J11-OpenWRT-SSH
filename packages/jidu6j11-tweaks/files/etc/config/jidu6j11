@@ -1,0 +1,155 @@
+# JIDU6J11 tunables.
+#
+# This file ships in /rom, so `firstboot` (factory reset) restores it and a
+# settings-keeping sysupgrade preserves the user's edits. Everything the
+# firmware used to bake in lives here.
+#
+# Resolution order for every key handled by /etc/init.d/jidu6j11:
+#   1. jidu6j11.override.<key>   (explicit override, blank = inherit)
+#   2. jidu6j11.<active profile>.<key>
+#   3. jidu6j11.default.<key>
+# A value of 'auto' means "leave the kernel's own default alone".
+
+config settings 'settings'
+	option enabled '1'
+	# Which profile section supplies the sysctl/conntrack defaults.
+	option profile 'default'      # default | low_memory
+
+# OpenWrt/kernel defaults. This is what the next build ships.
+config profile 'default'
+	option tcp_rmem '4096 131072 6291456'
+	option tcp_wmem '4096 16384 4194304'
+	option tcp_mem 'auto'
+	option netdev_max_backlog '1000'
+	option congestion 'cubic'
+	option default_qdisc 'fq_codel'
+	option swappiness '60'
+	option vfs_cache_pressure '100'
+	option min_free_kbytes 'auto'
+	option conntrack_established '7440'
+	option conntrack_time_wait '120'
+	option conntrack_fin_wait '120'
+	option conntrack_close_wait '60'
+	option conntrack_udp '30'
+	option conntrack_udp_stream '180'
+	option conntrack_checksum '1'
+
+# The aggressive numbers the previous image baked into
+# /etc/sysctl.d/90-jidu6j11.conf. Kept here so they remain available, but
+# no longer the default: they cap single-stream TCP at ~100-200 Mbps at
+# typical RTT and set time_wait below 2*MSL.
+config profile 'low_memory'
+	option tcp_rmem '4096 87380 524288'
+	option tcp_wmem '4096 16384 524288'
+	option tcp_mem '4096 8192 16384'
+	option netdev_max_backlog '5000'
+	option congestion 'cubic'
+	option default_qdisc 'fq_codel'
+	option swappiness '90'
+	option vfs_cache_pressure '150'
+	option min_free_kbytes '8192'
+	option conntrack_established '1200'
+	option conntrack_time_wait '20'
+	option conntrack_fin_wait '20'
+	option conntrack_close_wait '10'
+	option conntrack_udp '30'
+	option conntrack_udp_stream '60'
+	option conntrack_checksum '0'
+
+# Per-key overrides. Anything set here wins over the active profile.
+config override 'override'
+	#option tcp_rmem '4096 262144 4194304'
+	#option swappiness '60'
+
+config cpu 'cpu'
+	option enabled '1'
+	# The profile sets the frequency range:
+	#   eco         936000 - 1200000
+	#   balanced    936000 - 1800000
+	#   performance 936000 - 2208000   (shipped default)
+	# Setting min_freq or max_freq explicitly overrides the profile range.
+	option profile 'performance'     # eco | balanced | performance | keep | none
+	option governor 'schedutil'
+	#option min_freq '936000'
+	#option max_freq '2208000'
+	option boost '0'
+
+# Adaptive safety ceiling. schedutil already scales with load between the
+# profile floor and ceiling; this lowers the ceiling only when the SoC heats
+# up, and restores it once it has cooled below temp_low. It never touches the
+# floor, so idle downclocking keeps working.
+config thermal 'thermal'
+	# Off by default so behaviour matches official OpenWrt: the kernel's own
+	# passive trip at 110 C throttles across the full OPP range, critical at
+	# 120 C. Enable for an earlier, userspace safety cap.
+	option enabled '0'
+	option temp_low '70'
+	option temp_high '85'
+	option temp_max '95'
+	option freq_high '1800000'
+	option freq_max '936000'
+	option interval '5'
+
+# Optional nightly ceiling, layered under the thermal cap. It only lowers the
+# CPU ceiling; when the router is idle schedutil is already at the 936 MHz
+# floor, so this matters only for background load overnight.
+config schedule 'schedule'
+	# Off by default; official OpenWrt has no night mode. Idle already drops
+	# to the 936 MHz floor, so enable this only to cap background load.
+	option enabled '0'
+	option night_start '2300'
+	option night_end '0700'
+	option night_max_freq '1800000'
+
+config zram 'zram'
+	option enabled '1'
+	option size_percent '50'      # percent of MemTotal
+	option size_mb '0'            # >0 overrides size_percent
+	option compressor 'lz4'       # lz4 | lz4hc | zstd
+
+config flow 'flow'
+	option enabled '1'
+	option offload '1'
+	option offload_hw '0'         # needs NSS firmware; off until it exists
+
+config log 'log'
+	option enabled '1'
+	option log_size '512'         # KiB
+	option persistent '1'         # mirror /tmp/log to /overlay/jidu6j11-logs
+	option interval '5'           # minutes between mirrors
+
+config debug 'debug'
+	option enabled '1'
+	option kernel_panic '10'      # seconds; was 3, too short to flush logs
+	option panic_on_warn '0'
+	# OpenWrt's generic kernel default is 1, so a single oops reboots the
+	# device in 3 seconds. Default to 0 so an oops is logged and survived
+	# instead of looking like a random reboot.
+	option panic_on_oops '0'
+	option harvest_pstore '1'     # copy /sys/fs/pstore after a crash
+
+config watchdog 'watchdog'
+	option enabled '1'
+	# procd owns /dev/watchdog0; this only changes the timeout when the
+	# driver exposes a writable one. It never opens a second watchdog.
+	option timeout '30'
+
+# One-time seed values for /etc/config/wireless, applied by
+# /etc/uci-defaults/90-jidu6j11 only where the option is still unset.
+# Existing user choices are never overwritten.
+config wireless 'wireless'
+	option enabled '1'
+	option country 'IN'
+	option txpower_2g '20'
+	option txpower_5g '23'
+	option htmode_2g 'HE20'
+	option htmode_5g 'HE160'
+	option encryption 'sae-mixed'
+	option pmf '1'
+
+# Seed-only IPv6 hints. The init script warns when RA is enabled with no
+# upstream IPv6 route; it does not rewrite network config.
+config ipv6 'ipv6'
+	option enabled '1'
+	option lan_ip6assign '0'
+	option ra 'disabled'
