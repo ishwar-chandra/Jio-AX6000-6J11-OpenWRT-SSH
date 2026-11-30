@@ -117,7 +117,7 @@ config log 'log'
 	option enabled '1'
 	option log_size '512'         # KiB
 	option persistent '1'         # mirror /tmp/log to /overlay/jidu6j11-logs
-	option interval '5'           # minutes between mirrors
+	option interval '1'           # minutes between mirrors (incident window)
 
 config debug 'debug'
 	option enabled '1'
@@ -128,6 +128,9 @@ config debug 'debug'
 	# instead of looking like a random reboot.
 	option panic_on_oops '0'
 	option harvest_pstore '1'     # copy /sys/fs/pstore after a crash
+	# Detect an unclean previous boot, snapshot the last mirrored logs and
+	# record watchdog state, temperatures and kernel taint.
+	option record_incidents '1'
 
 config watchdog 'watchdog'
 	option enabled '1'

@@ -285,14 +285,15 @@ install_persist_cron() {
 	local iv
 	iv=$(uget log.interval)
 	case "$iv" in
-		''|*[!0-9]*) iv=5 ;;
+		''|*[!0-9]*) iv=1 ;;
 	esac
 
 	[ -f "$CRON" ] || { mkdir -p /etc/crontabs; : > "$CRON"; }
 	grep -qF "$CRON_MARK" "$CRON" 2>/dev/null && return 0
 
-	printf '*/%s * * * * mkdir -p %s; cp -f /tmp/log/messages %s/messages.last 2>/dev/null %s\n' \
-		"$iv" "$LOG_DIR" "$LOG_DIR" "$CRON_MARK" >> "$CRON"
+	# The \%s keeps cron from treating % as a newline marker.
+	printf '*/%s * * * * mkdir -p %s; cp -f /tmp/log/messages %s/messages.last 2>/dev/null; date +\\%%s > %s/.uptime %s\n' \
+		"$iv" "$LOG_DIR" "$LOG_DIR" "$LOG_DIR" "$CRON_MARK" >> "$CRON"
 	/etc/init.d/cron restart >/dev/null 2>&1
 }
 
@@ -375,6 +376,64 @@ check_ipv6() {
 }
 
 ###########################################################################
+# incident recording
+#
+# A normal reboot removes the marker in stop_service. A panic, watchdog reset
+# or power loss leaves it behind, so the next boot knows the previous one was
+# unclean and snapshots the last mirrored logs.
+###########################################################################
+
+MARK="$LOG_DIR/.running"
+UPTIME_FILE="$LOG_DIR/.uptime"
+INCIDENT_LOG="$LOG_DIR/incidents.log"
+INCIDENT_KEEP=10
+
+incident_check() {
+	[ "$(uget debug.record_incidents)" = "0" ] && return 0
+	mkdir -p "$LOG_DIR" 2>/dev/null
+
+	if [ -f "$MARK" ]; then
+		local ts prev up
+		ts=$(date +%Y%m%d-%H%M%S)
+		prev=$(cat "$UPTIME_FILE" 2>/dev/null)
+		[ -n "$prev" ] || prev="unknown"
+
+		{
+			printf '=== incident %s ===\n' "$ts"
+			printf 'previous uptime : %s s\n' "$prev"
+			printf 'watchdog status : %s\n' "$(cat /sys/class/watchdog/watchdog0/bootstatus 2>/dev/null || echo n/a)"
+			printf 'watchdog state  : %s\n' "$(cat /sys/class/watchdog/watchdog0/state 2>/dev/null || echo n/a)"
+			printf 'kernel tainted  : %s\n' "$(cat /proc/sys/kernel/tainted 2>/dev/null || echo n/a)"
+			printf 'load average    : %s\n' "$(cat /proc/loadavg 2>/dev/null)"
+			printf 'temperatures    : '
+			for z in /sys/class/thermal/thermal_zone*/temp; do
+				up=$(cat "$z" 2>/dev/null) || continue
+				printf '%s ' "$up"
+			done
+			printf '\n--- tail of the last mirror ---\n'
+			tail -n 200 "$LOG_DIR/messages.last" 2>/dev/null
+			printf '\n'
+		} >> "$INCIDENT_LOG" 2>/dev/null
+
+		mkdir -p "$LOG_DIR/incident-$ts" 2>/dev/null
+		cp -f "$LOG_DIR/messages.last" "$LOG_DIR/incident-$ts/messages.last" 2>/dev/null
+		cp -f /tmp/log/messages "$LOG_DIR/incident-$ts/messages.boot" 2>/dev/null
+
+		ls -1dt "$LOG_DIR"/incident-* 2>/dev/null | tail -n +$((INCIDENT_KEEP + 1)) | \
+			while read -r old; do rm -rf "$old"; done
+
+		log "previous boot ended uncleanly; saved incident-$ts"
+	fi
+
+	: > "$MARK"
+	date +%s > "$UPTIME_FILE"
+}
+
+incident_clean() {
+	rm -f "$MARK" 2>/dev/null
+}
+
+###########################################################################
 # entry points
 ###########################################################################
 
@@ -395,6 +454,7 @@ start_service() {
 		return 0
 	fi
 
+	incident_check
 	apply_all
 	log "applied profile '$(active_profile)'"
 
@@ -420,6 +480,7 @@ reload() {
 }
 
 stop_service() {
+	incident_clean
 	rm -f "$GEN_SYSCTL"
 	local f
 	for f in /etc/sysctl.d/10-default.conf \
