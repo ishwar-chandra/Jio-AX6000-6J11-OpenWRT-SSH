@@ -53,14 +53,16 @@ grep -q 'jiorouter_initial_setup' "$PLT" || { echo "apply-tree: platform.sh not 
 MK=$SRC/target/linux/qualcommbe/image/ipq95xx.mk
 [ -f "$MK" ] || { echo "apply-tree: missing $MK" >&2; exit 1; }
 python3 - "$MK" <<'PY'
-import sys
+import re, sys
+
 p = sys.argv[1]
 s = open(p).read()
 if 'SUPPORTED_DEVICES := jiorouter,ax6000-jidu6j11' not in s:
-    s = s.replace(
-        "\tDEVICE_VARIANT := JIDU6J11",
-        "\tDEVICE_VARIANT := JIDU6J11\n\tSUPPORTED_DEVICES := jiorouter,ax6000-jidu6j11",
-        1,
+    s = re.sub(
+        r'(?m)^([ \t]*)DEVICE_VARIANT := JIDU6J11[ \t]*$',
+        r'\1DEVICE_VARIANT := JIDU6J11\n\1SUPPORTED_DEVICES := jiorouter,ax6000-jidu6j11',
+        s,
+        count=1,
     )
 open(p, 'w').write(s)
 PY
