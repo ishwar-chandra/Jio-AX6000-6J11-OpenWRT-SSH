@@ -1,0 +1,50 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Apply the tree fixes the public JIDU6J11 branch lacks. Called by
+# build/build.sh after cloning and before defconfig.
+#
+# 1. DTS: the public branch labels the merged region "firmware" at 160 MiB and
+#    keeps a "customfs" partition inside it. The stock Jio layout and the
+#    U-Boot environment used by this device expect one "ubi" region of
+#    0xe100000 at 0x1700000. Rewrite the label and size, drop customfs.
+# 2. platform.sh: the public branch has no jiorouter_initial_setup(), so it
+#    never rewrites the U-Boot environment from the phase-1 idle slot to the
+#    merged partition. Install the release-equivalent script.
+
+set -eu
+
+SRC=${1:?usage: apply-tree.sh <openwrt-src>}
+DTS=$SRC/target/linux/qualcommbe/dts/ipq9574-jiorouter-ax6000-jidu6j11.dts
+PLT=$SRC/target/linux/qualcommbe/ipq95xx/base-files/lib/upgrade/platform.sh
+
+[ -f "$DTS" ] || { echo "apply-tree: missing $DTS" >&2; exit 1; }
+[ -f "$PLT" ] || { echo "apply-tree: missing $PLT" >&2; exit 1; }
+
+python3 - "$DTS" <<'PY'
+import re, sys
+
+path = sys.argv[1]
+s = open(path).read()
+
+# Merged region: "firmware" 0x0a000000 -> "ubi" 0x0e100000.
+s = re.sub(r'label = "firmware";', 'label = "ubi";', s)
+s = re.sub(r'reg = <0x01700000 0x0a000000>;', 'reg = <0x01700000 0x0e100000>;', s)
+
+# customfs now sits inside the merged region; remove the whole node.
+s = re.sub(r'\n\t*partition@0b700000 \{.*?\n\t*\};', '', s, flags=re.S)
+
+open(path, 'w').write(s)
+PY
+
+grep -q 'label = "ubi"' "$DTS" || { echo "apply-tree: DTS label patch failed" >&2; exit 1; }
+grep -q '0x01700000 0x0e100000' "$DTS" || { echo "apply-tree: DTS size patch failed" >&2; exit 1; }
+if grep -qi 'customfs' "$DTS"; then
+	echo "apply-tree: customfs still present" >&2
+	exit 1
+fi
+
+install -m 0644 "$(dirname "$0")/platform.sh" "$PLT"
+grep -q 'jiorouter_initial_setup' "$PLT" || { echo "apply-tree: platform.sh not installed" >&2; exit 1; }
+
+echo "apply-tree: patched DTS and platform.sh"

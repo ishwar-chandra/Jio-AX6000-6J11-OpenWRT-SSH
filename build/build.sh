@@ -93,6 +93,9 @@ apply_kit() {
 		log "appending kernel config fragment"
 		cat "$KIT/patches/kernel/config-jidu6j11" >> "$SRC/target/linux/qualcommbe/config-6.18"
 	fi
+
+	log "applying DTS and platform.sh fixes"
+	sh "$KIT/patches/apply-tree.sh" "$SRC"
 }
 
 configure() {
