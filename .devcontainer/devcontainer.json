@@ -6,5 +6,10 @@
     "cpus": 4,
     "memory": "16gb",
     "storage": "30gb"
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/sshd:1": {
+      "version": "latest"
+    }
   }
 }
