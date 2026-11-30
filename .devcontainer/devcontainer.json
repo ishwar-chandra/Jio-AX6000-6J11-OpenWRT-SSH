@@ -1,5 +1,10 @@
 {
   "name": "JIDU6J11 OpenWrt build",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
-  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y build-essential clang flex bison g++ gawk gettext libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget cpio zstd patch"
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y build-essential clang flex bison g++ gawk gettext libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget cpio zstd patch",
+  "hostRequirements": {
+    "cpus": 4,
+    "memory": "16gb",
+    "storage": "30gb"
+  }
 }
