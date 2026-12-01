@@ -118,3 +118,6 @@ s = re.sub(r'LINUX_KERNEL_HASH-6\.18\.\d+ = .*',
 open(p, 'w').write(s)
 PY
 fi
+
+# 6. That PPP backport does not apply to 6.18.64; it is optional, drop it.
+rm -f "$SRC"/target/linux/generic/backport-6.18/625-v7.0-ppp-enable-TX-scatter-gather.patch
