@@ -82,4 +82,25 @@ grep -q 'BOARD_NAME := jiorouter,ax6000-jidu6j11' "$MK" || {
 	exit 1
 }
 
+# 4. The public device block omits the 2.4 GHz board-data package, so the
+#    built-in ath11k radio has no BDF and never starts. Add it (and make sure
+#    the IPQ9574 firmware package is present).
+python3 - "$MK" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+need = "ipq-wifi-jiorouter_ax6000-jidu6j11"
+if need not in s:
+    s = s.replace(
+        "ath11k-firmware-ipq9574 \\",
+        "ath11k-firmware-ipq9574 " + need + " \\",
+        1,
+    )
+open(p, 'w').write(s)
+PY
+grep -q 'ipq-wifi-jiorouter_ax6000-jidu6j11' "$MK" || {
+	echo "apply-tree: ipq-wifi package patch failed" >&2
+	exit 1
+}
+
 echo "apply-tree: patched DTS, platform.sh and SUPPORTED_DEVICES"
