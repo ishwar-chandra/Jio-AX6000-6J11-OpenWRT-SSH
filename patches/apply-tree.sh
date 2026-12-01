@@ -104,3 +104,17 @@ grep -q 'ipq-wifi-jiorouter_ax6000-jidu6j11' "$MK" || {
 }
 
 echo "apply-tree: patched DTS, platform.sh and SUPPORTED_DEVICES"
+# 5. Kernel point release: the pin carries 6.18.34; track upstream 6.18.64.
+KFILE=$SRC/target/linux/generic/kernel-6.18
+if [ -f "$KFILE" ]; then
+	python3 - "$KFILE" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+s = re.sub(r'LINUX_VERSION-6\.18 = \.\d+', 'LINUX_VERSION-6.18 = .64', s)
+s = re.sub(r'LINUX_KERNEL_HASH-6\.18\.\d+ = .*',
+           'LINUX_KERNEL_HASH-6.18.64 = 020d45510c539972e6f14c5c71566878d3b7ef56fb082b3e09134f2ebaade562',
+           s)
+open(p, 'w').write(s)
+PY
+fi

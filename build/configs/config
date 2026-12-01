@@ -8666,3 +8666,5 @@ CONFIG_BUILD_qt6base-gui_OPENGL_NONE=y
 # CONFIG_PACKAGE_fontconfig is not set
 # end of Font-Utils
 # end of Xorg
+CONFIG_PACKAGE_kmod-ath11k-ahb=y
+CONFIG_PACKAGE_ath11k-firmware-ipq9574=y
