@@ -33,9 +33,20 @@ choose_image() {
 		printf '%s\n' "$FACTORY"
 		return 0
 	fi
-	set -- /tmp/*factory.ubi
-	[ -f "$1" ] || fail "no *factory.ubi found in /tmp; upload one first"
-	printf '%s\n' "$1"
+	# Only the initramfs factory image works: flash.sh sets bootcmd but not
+	# bootargs, so a squashfs-factory image (which needs bootargs to find its
+	# rootfs on NAND) soft-bricks the device. Never pick it silently.
+	# The unquoted glob leaves the literal pattern when nothing matches, which
+	# the -f test catches (verified under BusyBox ash).
+	for f in /tmp/*factory.ubi; do
+		case "$f" in
+			*squashfs*) continue ;;
+		esac
+		[ -f "$f" ] || continue
+		printf '%s\n' "$f"
+		return 0
+	done
+	fail "no *initramfs-factory.ubi in /tmp (a *squashfs-factory.ubi would soft-brick: it needs bootargs)"
 }
 
 # Print "<mtdN> <hexsize>" for a partition label, empty if absent.

@@ -9,6 +9,12 @@
 // read /proc/iomem to find a window that is not used by the kernel, the
 // remoteproc regions or the NSS firmware. A wrong address here does not brick
 // the device, but it will either fail to probe or silently never capture.
+//
+// WARNING: if the board DTS you include this from already declares a
+// `reserved-memory` root node (upstream ipq9574.dtsi does, for other reserved
+// regions), drop the `#address-cells`, `#size-cells` and `ranges` lines below
+// and inherit the parent's cells instead. Declaring them twice in the same
+// logical node is a dtc duplicate-property error.
 
 / {
 	reserved-memory {
@@ -25,9 +31,6 @@
 			console-size = <0x20000>;		/* 128 KiB console */
 			pmsg-size    = <0x20000>;		/* 128 KiB userspace markers */
 			ftrace-size  = <0x0>;
-
-			/* Keep the last few crashes instead of overwriting one. */
-			max-reason   = <2>;
 		};
 	};
 };

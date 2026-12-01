@@ -32,7 +32,7 @@ if [ "$(uci -q get "$CFG.wireless.enabled")" != "0" ]; then
 	pmf=$(uci -q get "$CFG.wireless.pmf")
 
 	for r in $(uci -q show wireless 2>/dev/null | \
-		sed -n 's/^wireless\.\(radio[0-9][0-9]*\)=wifi-device$/\1/p'); do
+		sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p'); do
 		seed "wireless.$r.country" "$country"
 		case "$(uci -q get "wireless.$r.band")" in
 			2g) seed "wireless.$r.txpower" "$tx2"; seed "wireless.$r.htmode" "$ht2" ;;

@@ -1,5 +1,7 @@
 # Merge into target/linux/qualcommbe/ipq95xx/config-6.18
 #
+# jidu6j11 next-build additions (build.sh greps this marker to stay idempotent)
+#
 # Every entry here removes a hard-coded limitation or adds the plumbing needed
 # to diagnose a crash. Nothing here changes the flash layout.
 

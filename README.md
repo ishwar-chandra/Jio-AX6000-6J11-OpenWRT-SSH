@@ -94,7 +94,7 @@ packages/jidu6j11-tweaks/     UCI config, init script, thermal daemon, first-boo
 packages/luci-app-jidu6j11/   LuCI page for the tunables
 patches/                      kernel config fragment, package delta, deferred DTS fragments
 scripts/flash.sh              phase-1 flasher (runs on the stock firmware)
-scripts/Jio_6J11_OpenWrt_Flasher.bat   Windows one-click driver
+scripts/flash.bat              Windows one-click driver
 scripts/check-invariants.sh   guards the flash-layout constants and line endings
 docs/                         BUILDING_FIRMWARE, FINDINGS, HOW_IT_WORKS, TROUBLESHOOTING
 ```
@@ -115,6 +115,13 @@ docs/                         BUILDING_FIRMWARE, FINDINGS, HOW_IT_WORKS, TROUBLE
 
 Use **only** the `initramfs` `.ubi` for phase 1. A `squashfs-factory.ubi` needs
 `bootargs` that `flash.sh` does not set and will soft-brick the router.
+
+Verify the images before flashing — a truncated upload is indistinguishable from
+a bad image until the router fails to boot:
+
+```bash
+cd dist && sha256sum -c SHA256SUMS
+```
 
 ---
 
@@ -172,11 +179,18 @@ You should get a root shell without a password. `exit` to disconnect.
 ### Step 2: Back up the MFG partition
 
 The `mfg` partition holds your device's MAC address, serial, default Wi-Fi keys
-and the U-Boot/UART login password. Back it up before flashing:
+and the U-Boot/UART login password. Back it up before flashing. The device
+number varies by unit, so resolve it by an **exact** name match (`grep -i mfg`
+also matches names such as `MFG_DATA`, which would silently dump the wrong
+partition):
 
 ```bash
-ssh root@192.168.31.1 "cat /dev/\$(grep -i 'mfg' /proc/mtd | cut -d: -f1)ro > /tmp/mfg.bin 2>/dev/null || cat /dev/\$(grep -i 'mfg' /proc/mtd | cut -d: -f1) > /tmp/mfg.bin" && scp -O root@192.168.31.1:/tmp/mfg.bin .
+ssh root@192.168.31.1 'for d in $(awk "{n=\$NF; gsub(/\"/,\"\",n); sub(/^0:/,\"\",n); if (n==\"MFG\") print \$1}" /proc/mtd); do cat "/dev/$d" > /tmp/mfg.bin; done; wc -c /tmp/mfg.bin 2>/dev/null || echo "NO MFG PARTITION FOUND - check /proc/mtd"' && scp -O root@192.168.31.1:/tmp/mfg.bin .
 ```
+
+Confirm the byte count is non-zero and matches the partition size in `/proc/mtd`
+before moving on. Without this file you have no UART password, and UART is the
+only recovery path after a soft brick.
 
 Read the credentials:
 ```bash
@@ -188,9 +202,9 @@ Keep `mfg.bin` safe. It is your only route back if you ever need UART recovery.
 ### Method 1: One-click flasher
 
 1. Complete Step 1.
-2. Put the factory `.ubi`, the `sysupgrade.bin`, `flash.sh` and
-   `Jio_6J11_OpenWrt_Flasher.bat` in one folder.
-3. Run `Jio_6J11_OpenWrt_Flasher.bat`.
+2. Put the factory `.ubi`, the `sysupgrade.bin`, `flash.sh` and `flash.bat` in
+   one folder.
+3. Run `flash.bat`.
 
 It auto-detects the images, connects to `192.168.31.1`, uploads to `/tmp`,
 flashes the idle slot, sets the U-Boot environment, waits 90 s, uploads the
@@ -248,6 +262,13 @@ range: 936 MHz at idle, up to 2.208 GHz under load, governed by `schedutil`.
 | `eco` | 936 MHz – 1.2 GHz |
 | `balanced` | 936 MHz – 1.8 GHz |
 | `performance` | 936 MHz – 2.208 GHz |
+| `keep` / `none` | leave the range alone |
+
+> Note there are **two unrelated profile options** in the same config file:
+> `jidu6j11.cpu.profile` above selects the CPU frequency range, while
+> `jidu6j11.settings.profile` (`default` / `low_memory`) selects the sysctl and
+> conntrack defaults. Setting one does not affect the other. See
+> `packages/jidu6j11-tweaks/README.md` for the full resolution order.
 
 ```bash
 uci set jidu6j11.cpu.profile='balanced'
@@ -279,8 +300,9 @@ mirrored to `/overlay/jidu6j11-logs/`, so the next reset leaves evidence.
 ### Installing extra packages
 
 The image ships a package feed matching its kernel. Publish the feed built by
-`make image` (`dist/packages-ipq95xx.zip`) or point
-`/etc/apk/repositories.d/customfeeds.list` at a matching host, then:
+`make image` (`dist/packages-ipq95xx.zip`, or `.tar.gz` if the build host has no
+`zip`) or point `/etc/apk/repositories.d/customfeeds.list` at a matching host,
+then:
 
 ```bash
 apk update

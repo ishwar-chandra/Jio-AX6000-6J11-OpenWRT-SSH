@@ -13,10 +13,6 @@
 		},
 		"write": {
 			"uci": [ "jidu6j11" ],
-			"file": {
-				"/etc/config/jidu6j11": [ "write" ],
-				"/etc/init.d/jidu6j11": [ "exec" ]
-			},
 			"ubus": {
 				"call": [ "service" ]
 			}

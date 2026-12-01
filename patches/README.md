@@ -35,8 +35,8 @@ has dropped the Lua CBI runtime, add `+luci-compat` to `LUCI_DEPENDS`.
 ## 2. Kernel config
 
 Merge `kernel/config-jidu6j11` into
-`target/linux/qualcommbe/ipq95xx/config-6.18` (or the equivalent config-*
-file). The important ones:
+`target/linux/qualcommbe/config-6.18` (the exact path `build/build.sh` appends
+to; there is no `/ipq95xx/` segment). The important ones:
 
 | Symbol | Why |
 | :--- | :--- |
@@ -44,6 +44,19 @@ file). The important ones:
 | `CONFIG_PSTORE_RAM`, `CONFIG_IKCONFIG_PROC` | The only way to see why a reboot happened; today a crash leaves nothing behind |
 | `CONFIG_TCP_CONG_BBR` | Selectable congestion control, no longer a fixed value |
 | `CONFIG_NF_FLOW_TABLE`, `CONFIG_NFT_FLOW_OFFLOAD` | Software flow offloading |
+
+**Two of these need device-tree to actually work**, and the kit does not supply
+it yet:
+
+- `CONFIG_ARM_PSCI_CPUIDLE` + `CONFIG_DT_IDLE_STATES` make the driver *look* for
+  CPU idle states. `dts/jidu6j11-idle-states.dtsi` defines them but is **not**
+  `#include`d by the board DTS, so no states are found and
+  `/sys/devices/system/cpu/cpuidle/state0..N` stays empty. Until that fragment is
+  included and validated on hardware, these symbols buy nothing.
+- `CONFIG_PSTORE_RAM` gives the kernel the pstore code, but without a
+  `ramoops` `reserved-memory` node (`dts/jidu6j11-ramoops.dtsi`, address still a
+  placeholder) there is no backing store, so `/sys/fs/pstore/` exists and stays
+  empty. Verify with `ls /sys/fs/pstore/ramoops-0`, not just the mount point.
 
 ## 3. Device tree
 

@@ -13,7 +13,7 @@ Firmware binaries (`*.ubi`, `*.bin`, `*.itb`, `*.zip`) are **gitignored**. `buil
 | Path | Purpose |
 | :--- | :--- |
 | `scripts/flash.sh` | Phase-1 flasher, runs on the *stock* BusyBox firmware |
-| `scripts/Jio_6J11_OpenWrt_Flasher.bat` | Windows one-click driver |
+| `scripts/flash.bat` | Windows one-click driver |
 | `scripts/check-invariants.sh` | Guards the load-bearing constants and line endings; run before committing |
 | `Makefile` | Entry point: `make fetch`, `make config`, `make image`, `make clean`, `make dist` |
 | `build/` | The build kit: `build.sh`, pinned `.config`, `ubinize.cfg`, docs |
@@ -40,7 +40,7 @@ scp -O openwrt-qualcommbe-*-sysupgrade.bin root@192.168.1.1:/tmp/sysupgrade.bin
 ssh root@192.168.1.1 "sysupgrade -v -n /tmp/sysupgrade.bin"
 ```
 
-One-click path: `scripts/Jio_6J11_OpenWrt_Flasher.bat` (Windows, drives both phases with 90-second waits and filename auto-detection).
+One-click path: `scripts/flash.bat` (Windows, drives both phases with 90-second waits and filename auto-detection).
 
 Do not execute `flash.sh` or the `.bat` from this machine. They destroy the router's stock partition layout with no recovery path.
 

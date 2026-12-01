@@ -281,6 +281,8 @@ Nothing the firmware used to bake into the filesystem is fixed any more. TCP buf
 
 Two profiles ship: `default` (OpenWrt and kernel values) and `low_memory` (the earlier build's aggressive values). Any key can be overridden individually in the `override` section.
 
+This `settings.profile` selects the **sysctl/conntrack** defaults only. The CPU frequency range is a separate option, `jidu6j11.cpu.profile` (`eco`/`balanced`/`performance`/`keep`/`none`) — see [CPU profiles](../README.md#tuning-and-power-management). Setting one never affects the other.
+
 ---
 
 ## Memory Map and Load Addresses

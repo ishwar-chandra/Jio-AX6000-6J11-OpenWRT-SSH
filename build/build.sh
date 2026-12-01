@@ -151,7 +151,9 @@ collect() {
 		fi
 	fi
 
-	(cd "$DIST" && sha256sum * > SHA256SUMS)
+	# Exclude SHA256SUMS itself, or a re-run hashes the previous manifest into
+	# the new one and `sha256sum -c` then fails on the manifest's own entry.
+	(cd "$DIST" && rm -f SHA256SUMS && sha256sum -- * > SHA256SUMS)
 	log "artifacts:"
 	ls -lh "$DIST"
 }

@@ -1,6 +1,8 @@
 -- SPDX-License-Identifier: GPL-2.0-only
 -- CPU frequency profile and floor.
 
+local sys = require "luci.sys"
+
 local m, s, o, v
 
 m = Map("jidu6j11", translate("JIDU6J11 Tweaks: CPU"),
@@ -10,7 +12,7 @@ m = Map("jidu6j11", translate("JIDU6J11 Tweaks: CPU"),
 
 m.apply_on_parse = true
 m.on_after_commit = function()
-	luci.sys.call("/etc/init.d/jidu6j11 reload >/dev/null 2>&1")
+	sys.call("/etc/init.d/jidu6j11 reload >/dev/null 2>&1")
 end
 
 s = m:section(NamedSection, "cpu", "cpu")

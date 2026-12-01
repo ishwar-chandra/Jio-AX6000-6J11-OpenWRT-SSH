@@ -35,15 +35,17 @@ JOBS=8 build/build.sh build
 
 | | |
 |---|---|
-| Source | `https://github.com/Sandiep/openwrt.git` |
-| Commit | `build/configs/commit.txt` (branch `JIDU6J11`) |
+| Source | `https://github.com/openwrt/openwrt.git` (mirrors `REMOTE` in `build/build.sh`) |
+| Commit | `build/configs/commit.txt` |
 | Build config | `build/configs/config` — full `.config` snapshot |
 | Kernel fragment | `patches/kernel/config-jidu6j11` — appended to `target/linux/qualcommbe/config-6.18` |
 | Packages | `packages/jidu6j11-tweaks`, `packages/luci-app-jidu6j11` |
 
-The tree is cloned at the pinned SHA, not just the branch, so a moved branch
-does not silently change the output. If the exact commit cannot be fetched the
-script falls back to the branch and prints the actual commit it used.
+The tree is cloned at the pinned SHA, not just a branch, so a moved branch does
+not silently change the output. Fetching the exact SHA is required: if it cannot
+be fetched the script stops with an error rather than building an unknown tree.
+If the checked-out SHA does not match the pin, the script prints a warning but
+continues, so check the `build.sh` log for a SHA mismatch line.
 
 ## Outputs
 

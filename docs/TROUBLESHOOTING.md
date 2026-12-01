@@ -23,16 +23,34 @@ If you backed up `mfg.bin` (Step 2 of the README), you can recover via UART:
 
 1. Open the router and connect a USB-UART adapter to the serial header
 2. Use your U-Boot credentials from `mfg.bin` to access the U-Boot console
-3. Reset the boot environment:
+3. At the U-Boot prompt, check what `flash.sh` left behind:
+   ```
+   printenv mtdids mtdparts bootcmd
+   ```
+   Phase 1 rewrites all three. It writes only the **idle** slot, so the stock
+   firmware in the active slot is still intact on NAND — but the environment
+   now points at the flashed slot instead of stock.
+4. Reset the boot environment:
    ```
    env default -a
    saveenv
    reset
    ```
-4. The router will boot back into stock Jio firmware
-5. Re-do the flashing process using the correct `*-initramfs-factory.ubi` image
+   `env default -a` restores the compiled-in defaults and `saveenv` persists
+   them, which drops the `mtdids` / `mtdparts` / `bootcmd` that phase 1 wrote.
+5. The router will boot back into stock Jio firmware
+6. Re-do the flashing process using the correct `*-initramfs-factory.ubi` image
 
 > 💡 **This is why backing up `mfg.bin` is critical** — it contains your UART login password needed for recovery.
+>
+> If `env default -a` is unavailable or the defaults do not themselves define a
+> working `bootcmd`, stock can still be reached by clearing the three entries
+> manually, e.g. `setenv mtdids; setenv mtdparts; setenv bootcmd` followed by
+> `saveenv; reset`. Prefer `env default -a` when it exists.
+
+**Note this recovery is only valid in phase 1.** After phase 2 (`sysupgrade`)
+the two slots are merged into one partition (`mtdparts=nand0:0xe100000@0x1700000(ubi)`)
+and the stock slot is overwritten; there is nothing to return to.
 
 ---
 
@@ -117,13 +135,23 @@ The automated `.bat` flasher does this automatically.
 **Cause:** The UBI device is still attached.
 
 **Fix:** Detach it first:
+Never hardcode the MTD number — it is `mtd23` or `mtd24` depending on which slot
+Jio's OTA left active. Let the script resolve it: re-run with `DRY_RUN=1` and read
+the number it prints, then substitute it below.
+
 ```bash
-# Find the MTD number from flash.sh output
-ubidetach -m <MTD_NUMBER>
+# Print the plan without writing anything
+DRY_RUN=1 sh /tmp/flash.sh
+
+# Then use the "mtd <NUM>" it printed
+ubidetach -m <NUM>
 
 # Then retry
-ubiformat /dev/mtd<NUMBER> -y -f /tmp/*factory.ubi
+ubiformat /dev/mtd<NUM> -y -f /tmp/*factory.ubi
 ```
+
+If a `-squashfs-factory.ubi` is also in `/tmp`, remove it first: `flash.sh` refuses
+to pick it, and `*factory.ubi` would otherwise match the image that soft-bricks.
 
 ---
 
@@ -135,16 +163,24 @@ ubiformat /dev/mtd<NUMBER> -y -f /tmp/*factory.ubi
 
 **Fix:**
 1. **Wait longer** — the first boot can take up to 2-3 minutes
-2. **Check your PC's IP** — it should now be in the `192.168.1.x` range:
+2. **Check your host's IP** — it should be in the `192.168.1.x` range.
+   On Windows:
    ```bash
    ipconfig
-   ```
-   If not, try:
-   ```bash
    ipconfig /release
    ipconfig /renew
    ```
+   On Linux:
+   ```bash
+   ip -br addr show
+   sudo dhclient -r && sudo dhclient <IFACE>
+   ```
 3. If using a static IP, temporarily set it to `192.168.1.2` with subnet `255.255.255.0`
+
+   > **Before phase 1** the stock firmware serves `192.168.31.1`, so your host
+   > must be on `192.168.31.x` (static `192.168.31.2` works). After phase 1 the
+   > temporary OpenWrt takes `192.168.1.1`, and the host must move to
+   > `192.168.1.x`. Using a static address is the reliable option in both.
 
 ---
 
@@ -245,8 +281,18 @@ The image has no crash forensics by default, so an unexplained reboot usually le
 ```bash
 ls -la /sys/fs/pstore/                       # panic/oops dumps
 ls -la /overlay/jidu6j11-logs/               # mirrored logs from the previous boot
-cat /sys/devices/system/cpu/cpuidle/          # should contain state0..stateN after the fix
+ls /sys/devices/system/cpu/cpuidle/          # state0..stateN, not the directory itself
 ```
+
+Two things to know before reading those results:
+
+- `/overlay/jidu6j11-logs/` is only populated when `log.persistent=1` (shipped default).
+- The kernel has `CONFIG_PSTORE_RAM=y`, but the image does **not** apply the
+  ramoops device-tree fragment (`patches/dts/jidu6j11-ramoops.dtsi` is not
+  `#include`d by the board DTS, and its address is still a placeholder). So
+  `/sys/fs/pstore/` exists but is expected to be **empty** until a ramoops node
+  with a validated reserved-memory address is added. An empty directory therefore
+  means "no crash was captured", not "pstore is unavailable".
 
 If `/sys/fs/pstore` does not exist, the image predates the `CONFIG_PSTORE_RAM` change. Request an image built with `patches/kernel/config-jidu6j11`.
 
@@ -291,8 +337,13 @@ uci commit jidu6j11
 **Check:**
 
 ```bash
-iwinfo | grep -E 'Country|HT Mode|Encryption'
 uci show wireless | grep -E 'htmode|encryption|country'
+```
+
+For live radio state, the `iwinfo` CLI is not shipped in the image — use ubus:
+
+```bash
+ubus call iwinfo info '{"device":"radio1"}'
 ```
 
 **Fix** in LuCI under *System → JIDU6J11 Tweaks → System*, or directly:
@@ -336,7 +387,7 @@ uci commit dhcp; uci commit network
 
 If your issue isn't listed here:
 
-1. Open an [Issue](../../issues) on this GitHub repository
+1. Open an [Issue](../issues) on this GitHub repository
 2. Include:
    - The exact error message
    - Which step you were on

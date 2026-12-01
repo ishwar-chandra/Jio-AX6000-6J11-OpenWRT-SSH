@@ -12,14 +12,15 @@ what the script does.
 
 ## Step 1: Clone the pinned source
 
-The kit pins one commit in `build/configs/commit.txt`.
+The kit pins one commit in `build/configs/commit.txt` and clones it from
+upstream, mirroring `REMOTE` in `build/build.sh`. Fetching the exact SHA is
+required — do not substitute a branch, or you will build an unknown tree:
 
 ```bash
 git init openwrt
 cd openwrt
-git remote add origin https://github.com/Sandiep/openwrt.git
-git fetch --depth 1 origin "$(cat ../build/configs/commit.txt)" \
-    || git fetch --depth 1 origin JIDU6J11
+git remote add origin https://github.com/openwrt/openwrt.git
+git fetch --depth 1 origin "$(cat ../build/configs/commit.txt)" || exit 1
 git checkout FETCH_HEAD
 git rev-parse HEAD
 ```
@@ -110,7 +111,7 @@ The geometry matches the SPI-NAND: `-m 2048` (2 KiB page), `-p 128KiB`
 
 ## Step 8: Flash
 
-Use `scripts/flash.sh` or `scripts/Jio_6J11_OpenWrt_Flasher.bat` exactly as the
+Use `scripts/flash.sh` or `scripts/flash.bat` exactly as the
 main README describes. Phase 1 takes the initramfs `.ubi`, phase 2 the
 `-squashfs-sysupgrade.bin`.
 

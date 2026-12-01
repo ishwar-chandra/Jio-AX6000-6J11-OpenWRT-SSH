@@ -15,10 +15,10 @@ echo   JIDU6J11  -  OpenWrt installer
 echo ======================================================
 echo.
 
-for %%F in ("%HERE%*factory.ubi") do if exist "%%~fF" set "FACTORY=%%~fF"
-for %%F in ("%HERE%*sysupgrade.bin") do if exist "%%~fF" set "SYSUP=%%~fF"
+for %%F in ("%HERE%*factory.ubi") do echo %%~nxF | find /i "squashfs" >nul || set "FACTORY=%%~fF"
+for %%F in ("%HERE%*sysupgrade.bin") do set "SYSUP=%%~fF"
 
-if not defined FACTORY ( echo [x] no *factory.ubi beside this script & goto :end )
+if not defined FACTORY ( echo [x] no initramfs *factory.ubi beside this script (a squashfs one soft-bricks: it needs bootargs) & goto :end )
 if not defined SYSUP   ( echo [x] no *sysupgrade.bin beside this script & goto :end )
 if not exist "%HERE%flash.sh" ( echo [x] flash.sh missing & goto :end )
 
