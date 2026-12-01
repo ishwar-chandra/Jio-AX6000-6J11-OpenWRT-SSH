@@ -8668,3 +8668,4 @@ CONFIG_BUILD_qt6base-gui_OPENGL_NONE=y
 # end of Xorg
 CONFIG_PACKAGE_kmod-ath11k-ahb=y
 CONFIG_PACKAGE_ath11k-firmware-ipq9574=y
+CONFIG_PACKAGE_luci-compat=y
