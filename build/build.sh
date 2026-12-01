@@ -25,7 +25,7 @@ SRC=${SRC:-$KIT/work/openwrt}
 DIST=${DIST:-$KIT/dist}
 JOBS=${JOBS:-$(nproc 2>/dev/null || echo 4)}
 PIN=$(sed -n '1p' "$KIT/build/configs/commit.txt")
-REMOTE=https://github.com/Sandiep/openwrt.git
+REMOTE=https://github.com/openwrt/openwrt.git
 HOSTBIN=$KIT/work/hostbin
 
 log() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
@@ -73,8 +73,7 @@ fetch() {
 	git init -q "$SRC"
 	git -C "$SRC" remote add origin "$REMOTE"
 	if ! git -C "$SRC" fetch -q --depth 1 origin "$PIN" 2>/dev/null; then
-		log "commit fetch failed; falling back to branch JIDU6J11"
-		git -C "$SRC" fetch -q --depth 1 origin JIDU6J11
+		die "cannot fetch pin $PIN from $REMOTE"
 	fi
 	git -C "$SRC" checkout -q FETCH_HEAD
 	got=$(git -C "$SRC" rev-parse HEAD)
