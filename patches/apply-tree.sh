@@ -121,3 +121,4 @@ fi
 
 # 6. That PPP backport does not apply to 6.18.64; it is optional, drop it.
 rm -f "$SRC"/target/linux/generic/backport-6.18/625-v7.0-ppp-enable-TX-scatter-gather.patch
+rm -f "$SRC"/target/linux/generic/backport-6.18/706-v7.2-bus-mhi-host-pci_generic-round-up-nr_irqs-to-a-power-of-two.patch
