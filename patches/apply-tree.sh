@@ -76,7 +76,7 @@ grep -q 'Device/jiorouter_ax6000-jidu6j11' "$MK" || {
 # --------------------------------------------------------- 3. LAN/WAN mapping
 
 python3 - "$NET" <<'PY'
-import sys
+import re, sys
 
 path = sys.argv[1]
 s = open(path).read()
@@ -84,20 +84,21 @@ s = open(path).read()
 if 'jiorouter,ax6000-jidu6j11' in s:
     sys.exit(0)
 
-entry = (
-    "\t\tucidef_set_interfaces_lan_wan \"lan1 lan2 lan3 lan4\" \"wan\"\n"
-    "\t\t;;\n"
+lines = s.splitlines(True)
+for i, line in enumerate(lines):
+    if re.match(r'^[ \t]*\*\)', line):
+        break
+else:
+    sys.exit("02_network: no fallback branch to anchor on")
+
+block = (
     "\tjiorouter,ax6000-jidu6j11)\n"
     "\t\tucidef_set_interfaces_lan_wan \"lan1 lan2 lan3 lan4\" \"wan\"\n"
     "\t\t;;\n"
-    "\t\t*)"
 )
 
-if '\t\t*)' not in s:
-    sys.exit("02_network: no fallback branch to anchor on")
-
-s = s.replace('\t\t*)', entry, 1)
-open(path, 'w').write(s)
+lines.insert(i, block)
+open(path, 'w').write(''.join(lines))
 PY
 
 grep -q 'jiorouter,ax6000-jidu6j11' "$NET" || {
