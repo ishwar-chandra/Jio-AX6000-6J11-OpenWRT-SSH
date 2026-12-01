@@ -104,21 +104,14 @@ grep -q 'ipq-wifi-jiorouter_ax6000-jidu6j11' "$MK" || {
 }
 
 echo "apply-tree: patched DTS, platform.sh and SUPPORTED_DEVICES"
-# 5. Kernel point release: the pin carries 6.18.34; track upstream 6.18.64.
-KFILE=$SRC/target/linux/generic/kernel-6.18
-if [ -f "$KFILE" ]; then
-	python3 - "$KFILE" <<'PY'
-import re, sys
-p = sys.argv[1]
-s = open(p).read()
-s = re.sub(r'LINUX_VERSION-6\.18 = \.\d+', 'LINUX_VERSION-6.18 = .64', s)
-s = re.sub(r'LINUX_KERNEL_HASH-6\.18\.\d+ = .*',
-           'LINUX_KERNEL_HASH-6.18.64 = 020d45510c539972e6f14c5c71566878d3b7ef56fb082b3e09134f2ebaade562',
-           s)
-open(p, 'w').write(s)
-PY
-fi
 
-# 6. That PPP backport does not apply to 6.18.64; it is optional, drop it.
-rm -f "$SRC"/target/linux/generic/backport-6.18/625-v7.0-ppp-enable-TX-scatter-gather.patch
-rm -f "$SRC"/target/linux/generic/backport-6.18/706-v7.2-bus-mhi-host-pci_generic-round-up-nr_irqs-to-a-power-of-two.patch
+# 5. Kernel point release: deliberately NOT bumped.
+#
+# The pin carries 6.18.34. Advancing to 6.18.64 makes the fork's own patch set
+# fail to apply -- 625-v7.0-ppp-*, 706-v7.2-bus-mhi-*, then
+# hack-6.18/200-tools_portability.patch, which is not optional; the build stops
+# at target/linux/prepare before compiling anything. The kernel point release
+# has no bearing on this kit's fixes (2.4 GHz AHB driver/BDF, sysupgrade
+# metadata, configurable tunables), so the pin stays where the fork validated
+# it. Bump only together with a refreshed patch set from a tree that supports
+# the newer point release.
