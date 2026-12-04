@@ -143,6 +143,11 @@ config watchdog 'watchdog'
 # Existing user choices are never overwritten.
 config wireless 'wireless'
 	option enabled '1'
+	# First boot / factory reset: every radio is brought up as an open AP
+	# with this SSID (see /etc/hotplug.d/ieee80211/20-jidu6j11-ap). No key,
+	# so the device stays reachable on a LAN-less setup. Set 'enabled 0' to
+	# leave the stock disabled-radio behaviour.
+	option ssid 'Openwrt'
 	option country 'IN'
 	option txpower_2g '20'
 	option txpower_5g '23'

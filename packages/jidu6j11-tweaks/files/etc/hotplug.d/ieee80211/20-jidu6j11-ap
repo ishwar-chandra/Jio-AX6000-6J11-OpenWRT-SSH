@@ -1,0 +1,95 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Bring every radio up as an open AP on a fresh install.
+#
+# OpenWrt detects the radios and writes /etc/config/wireless with the default
+# AP sections disabled, so a device with no Ethernet access is unreachable
+# until it is configured. This runs after 10-wifi-detect (same hotplug event,
+# higher number) and only seeds a radio once: the per-radio marker lives in the
+# wireless config, which a factory reset discards, so the next fresh boot seeds
+# again while a user's own settings are never overwritten.
+#
+# The SSID comes from jidu6j11.wireless.ssid. There is no key: setting one
+# would require the user to know the password before the radio is reachable.
+
+[ "${ACTION}" = "add" ] || exit 0
+[ -f /etc/board.json ] || exit 0
+[ -f /etc/config/jidu6j11 ] || exit 0
+
+[ "$(uci -q get jidu6j11.wireless.enabled)" = "0" ] && exit 0
+
+ssid=$(uci -q get jidu6j11.wireless.ssid)
+[ -n "$ssid" ] || ssid=Openwrt
+
+# The marker is a dedicated section so it never reaches the wifi-device or
+# wifi-iface schema validators. One option per radio that has been seeded.
+seeded() {
+	[ "$(uci -q get "wireless.wireless_seed.$1")" = "1" ]
+}
+
+mark() {
+	uci -q set "wireless.wireless_seed=seed"
+	uci -q set "wireless.wireless_seed.$1=1"
+}
+
+ifaces() {
+	uci -q show wireless 2>/dev/null | \
+		sed -n 's/^wireless\.\([^.=]*\)=wifi-iface$/\1/p'
+}
+
+# A user-created iface (anything not named default_radioN by detection) means
+# this radio is already configured; never touch it.
+user_configured() {
+	for i in $(ifaces); do
+		[ "$(uci -q get "wireless.$i.device")" = "$1" ] || continue
+		case "$i" in
+			default_*) ;;
+			*) return 0 ;;
+		esac
+	done
+	return 1
+}
+
+changed=0
+
+for r in $(uci -q show wireless 2>/dev/null | \
+	sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p'); do
+	seeded "$r" && continue
+	user_configured "$r" && { mark "$r"; changed=1; continue; }
+
+	uci -q set "wireless.$r.disabled=0"
+
+	have=
+	for i in $(ifaces); do
+		[ "$(uci -q get "wireless.$i.device")" = "$r" ] || continue
+		have=1
+		uci -q set "wireless.$i.mode=ap"
+		uci -q set "wireless.$i.ssid=$ssid"
+		uci -q set "wireless.$i.encryption=none"
+		uci -q set "wireless.$i.disabled=0"
+		[ -n "$(uci -q get "wireless.$i.network")" ] || \
+			uci -q set "wireless.$i.network=lan"
+	done
+
+	if [ -z "$have" ]; then
+		uci -q add wireless wifi-iface
+		uci -q set "wireless.@wifi-iface[-1].device=$r"
+		uci -q set "wireless.@wifi-iface[-1].mode=ap"
+		uci -q set "wireless.@wifi-iface[-1].network=lan"
+		uci -q set "wireless.@wifi-iface[-1].ssid=$ssid"
+		uci -q set "wireless.@wifi-iface[-1].encryption=none"
+		uci -q set "wireless.@wifi-iface[-1].disabled=0"
+	fi
+
+	mark "$r"
+	changed=1
+done
+
+if [ "$changed" = "1" ]; then
+	uci -q commit wireless
+	ubus call network.wireless reload >/dev/null 2>&1
+	sync
+fi
+
+exit 0

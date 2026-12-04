@@ -134,7 +134,18 @@ s = m:section(NamedSection, "wireless", "wireless", translate("Wi-Fi seed values
 s.addremove = false
 s.anonymous = true
 s.description = translate("Applied once, on first boot and after a factory reset, and only " ..
-	"where the option is still unset. Existing radio settings are never overwritten.")
+	"where the option is still unset. Existing radio settings are never overwritten. " ..
+	"Every radio is also brought up automatically as an open AP so the device is " ..
+	"reachable without Ethernet.")
+o = s:option(Flag, "enabled", translate("Bring radios up on a fresh install"))
+o.default = "1"
+o.rmempty = false
+
+o = s:option(Value, "ssid", translate("Default SSID"))
+o.default = "Openwrt"
+o.datatype = "maxlength(32)"
+o.description = translate("Used only for the automatically created open AP. No password is set, " ..
+	"so change the SSID or add encryption in Network > Wireless afterwards.")
 
 o = s:option(Value, "country", translate("Regulatory country"))
 o.default = "IN"

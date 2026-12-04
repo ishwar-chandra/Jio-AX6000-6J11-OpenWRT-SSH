@@ -52,10 +52,10 @@ fi
 
 # Line endings: .sh must be LF, .bat must be CRLF.
 #
-# Cover the scripts that run on the router, including the two with no ".sh"
-# extension in the name: packages/jidu6j11-tweaks/files/etc/init.d/jidu6j11 and
-# .../etc/uci-defaults/90-jidu6j11. CRLF in either causes the same BusyBox
-# "illegal option" failure the *.sh rule guards against.
+# Cover the scripts that run on the router, including the three with no ".sh"
+# extension in the name: .../etc/init.d/jidu6j11, .../etc/uci-defaults/90-jidu6j11
+# and .../etc/hotplug.d/ieee80211/20-jidu6j11-ap. CRLF in any of them causes the
+# same BusyBox "illegal option" failure the *.sh rule guards against.
 # Built as a newline-separated list: tracked *.sh files, plus these hardcoded
 # extensionless ones. Duplicates are removed by the case guard below.
 SHELL_FILES='scripts/flash.sh
@@ -64,6 +64,7 @@ patches/apply-tree.sh
 patches/platform.sh
 packages/jidu6j11-tweaks/files/etc/init.d/jidu6j11
 packages/jidu6j11-tweaks/files/etc/uci-defaults/90-jidu6j11
+packages/jidu6j11-tweaks/files/etc/hotplug.d/ieee80211/20-jidu6j11-ap
 packages/jidu6j11-tweaks/files/usr/sbin/jidu6j11-thermal'
 
 # Re-checking a file twice is harmless, so no de-duplication is needed.

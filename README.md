@@ -237,6 +237,18 @@ Wait another 90 s. LuCI is at `http://192.168.1.1`.
 
 ## Post-install
 
+### Wi-Fi on first boot
+
+Both radios come up automatically as an open AP named **Openwrt** — no
+password — so the router is reachable over Wi-Fi right after a flash or a
+factory reset, even without an Ethernet cable. The AP is bridged to `lan`, so
+it hands out the usual `192.168.1.x` DHCP lease.
+
+The AP is seeded only once per radio: change the SSID or add WPA2/WPA3 in
+*Network → Wireless* (or `/etc/config/wireless`) and later boots keep your
+settings. `uci set jidu6j11.wireless.enabled='0'` restores the stock
+disabled-radio behaviour on the next factory reset.
+
 ### Set a root password
 
 LuCI → **System → Administration**, or:
