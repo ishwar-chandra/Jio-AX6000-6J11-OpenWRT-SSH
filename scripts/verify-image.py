@@ -15,6 +15,7 @@ Exit status: 0 all checks pass, 1 any check failed, 2 usage/unknown format.
 """
 
 import gzip
+import lzma
 import os
 import struct
 import sys
@@ -128,16 +129,41 @@ def cpio_entries(data, off, limit=200000):
     return 0
 
 
-def has_initramfs(image):
-    """True only if the kernel Image embeds a validated cpio initramfs."""
+def has_cpio(data):
     i = 0
     while True:
-        j = image.find(b"070701", i)
+        j = data.find(b"070701", i)
         if j < 0:
             return False
-        if cpio_entries(image, j) >= 20:
+        if cpio_entries(data, j) >= 20:
             return True
         i = j + 1
+
+def xz_streams(data):
+    """Yield each raw xz stream found in data, decompressed."""
+    magic = b"\xfd7zXZ\x00"
+    i = data.find(magic)
+    while i >= 0:
+        try:
+            out = lzma.LZMADecompressor().decompress(data[i:])
+        except Exception:
+            out = b""
+        if out:
+            yield out
+        i = data.find(magic, i + 1)
+
+def has_initramfs(image):
+    """True only if the kernel Image embeds a validated cpio initramfs.
+
+    OpenWrt may compress the embedded initramfs (the kit config selects XZ),
+    so the raw cpio magic is not always visible in the Image.
+    """
+    if has_cpio(image):
+        return True
+    for blob in xz_streams(image):
+        if has_cpio(blob):
+            return True
+    return False
 
 
 def kernel_image(kernel):

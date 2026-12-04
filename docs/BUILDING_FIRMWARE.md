@@ -42,7 +42,7 @@ cp build/configs/config openwrt/.config
 cat patches/kernel/config-jidu6j11 >> openwrt/target/linux/qualcommbe/config-6.18
 ```
 
-The config snapshot selects `CONFIG_TARGET_qualcommbe_ipq95xx_DEVICE_jiorouter-ax6000-jidu6j11`
+The config snapshot selects `CONFIG_TARGET_qualcommbe_ipq95xx_DEVICE_jiorouter_ax6000-jidu6j11`
 and both kit packages. The kernel fragment adds CPU idle plumbing, pstore and
 IKCONFIG, BBR, flow-table symbols, and disables panic-on-oops.
 
@@ -54,7 +54,7 @@ make defconfig
 ```
 
 The `ipq95xx` target is `qualcommbe/ipq95xx`, profile
-`DEVICE_jiorouter-ax6000-jidu6j11`. If you prefer `menuconfig`, the relevant
+`DEVICE_jiorouter_ax6000-jidu6j11`. If you prefer `menuconfig`, the relevant
 lines are:
 
 | Option | Value |
