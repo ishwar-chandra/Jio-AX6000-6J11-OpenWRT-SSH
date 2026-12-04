@@ -39,6 +39,17 @@ want README.md               '0xe100000@0x1700000' 'merged UBI partition'
 want docs/HOW_IT_WORKS.md    '0xe100000@0x1700000' 'merged UBI partition'
 want patches/platform.sh     '0xe100000@0x1700000' 'merged UBI partition'
 
+# MTD labels are case-sensitive and the phase-2 hook looks one up by name.
+# The shipped DTB uses uppercase "0:APPSBLENV"; a lowercase label makes
+# find_mtd_index fail and aborts a fresh two-phase install.
+DTS=patches/dts/ipq9574-jiorouter-ax6000-jidu6j11.dts
+want "$DTS"                  'label = "0:APPSBLENV"' 'APPSBLENV partition label'
+want patches/platform.sh     'find_mtd_index 0:APPSBLENV' 'phase-2 env partition lookup'
+if grep -qF 'label = "0:appsblenv"' "$DTS" 2>/dev/null; then
+	echo "CASE: $DTS uses lowercase '0:appsblenv'; platform.sh looks up '0:APPSBLENV'"
+	fail=1
+fi
+
 # Line endings: .sh must be LF, .bat must be CRLF.
 #
 # Cover the scripts that run on the router, including the two with no ".sh"

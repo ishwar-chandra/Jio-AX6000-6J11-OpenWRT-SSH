@@ -138,9 +138,17 @@ collect() {
 	[ -n "$UBINIZE" ] || UBINIZE="$SRC/staging_dir/host/bin/ubinize"
 	[ -x "$UBINIZE" ] || die "ubinize not found (host or staging_dir/host/bin)"
 	sed "s|@ITB@|$ITB|" "$KIT/build/ubinize.cfg" > "$SRC/ubinize.cfg"
-	(cd "$SRC" && "$UBINIZE" \
-		-o "$DIST/openwrt-qualcommbe-ipq95xx-jiorouter_ax6000-jidu6j11-initramfs-factory.ubi" \
+	UBI_OUT="$DIST/openwrt-qualcommbe-ipq95xx-jiorouter_ax6000-jidu6j11-initramfs-factory.ubi"
+	(cd "$SRC" && "$UBINIZE" -o "$UBI_OUT" \
 		-m 2048 -p 128KiB -s 2048 ubinize.cfg)
+
+	# Refuse to ship an unbootable phase-1 image. The kernel must still carry
+	# its initramfs inside the UBI "kernel" volume; a kernel-only UBI panics
+	# while bootcmd points at that slot, which is a soft brick.
+	log "verifying boot layout"
+	python3 "$KIT/scripts/verify-image.py" \
+		"$UBI_OUT" "$DIST/$(basename "$SYS")" || \
+		die "artifact verification failed; not shipping these images"
 
 	if [ -d "$SRC/bin/packages" ]; then
 		log "packing package feed"

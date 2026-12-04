@@ -119,7 +119,10 @@
 		wifi@0 {
 			compatible = "pci17cb,1104";
 			reg = <0 0 0 0 0>;
-			qcom,board_id = <0xb7>;
+			qcom,ath11k-fw-memory-mode = <2>;
+			nvmem-cells = <&macaddr_wan 3>, <&calibration_5g>;
+			nvmem-cell-names = "mac-address", "calibration";
+			qcom,ath11k-calibration-variant = "JIDU6J11";
 		};
 	};
 };
@@ -319,7 +322,7 @@
 			phy-mode = "psgmii";
 			managed = "in-band-status";
 			label = "wan";
-			nvmem-cells = <&macaddr_wan>;
+			nvmem-cells = <&macaddr_wan 0>;
 			nvmem-cell-names = "mac-address";
 
 			phy-handle = <&phy0>;
@@ -469,123 +472,138 @@
 			#size-cells = <1>;
 
 			partition@00000000 {
-				label = "0:sbl1";
+				label = "0:SBL1";
 				reg = <0x00000000 0x00180000>;
 				read-only;
 			};
 			partition@00180000 {
-				label = "0:sbl1_1";
+				label = "0:SBL1_1";
 				reg = <0x00180000 0x00180000>;
 				read-only;
 			};
 			partition@00300000 {
-				label = "0:mibib";
+				label = "0:MIBIB";
 				reg = <0x00300000 0x00100000>;
 				read-only;
 			};
 			partition@00400000 {
-				label = "0:bootconfig";
+				label = "0:BOOTCONFIG";
 				reg = <0x00400000 0x00080000>;
 				read-only;
 			};
 			partition@00480000 {
-				label = "0:bootconfig1";
+				label = "0:BOOTCONFIG1";
 				reg = <0x00480000 0x00080000>;
 				read-only;
 			};
 			partition@00500000 {
-				label = "0:qsee";
+				label = "0:QSEE";
 				reg = <0x00500000 0x00380000>;
 				read-only;
 			};
 			partition@00880000 {
-				label = "0:qsee_1";
+				label = "0:QSEE_1";
 				reg = <0x00880000 0x00380000>;
 				read-only;
 			};
 			partition@00c00000 {
-				label = "0:devcfg_1";
+				label = "0:DEVCFG_1";
 				reg = <0x00c00000 0x00080000>;
 				read-only;
 			};
 			partition@00c80000 {
-				label = "0:devcfg";
+				label = "0:DEVCFG";
 				reg = <0x00c80000 0x00080000>;
 				read-only;
 			};
 			partition@00d00000 {
-				label = "0:apdp_1";
+				label = "0:APDP_1";
 				reg = <0x00d00000 0x00080000>;
 				read-only;
 			};
 			partition@00d80000 {
-				label = "0:apdp";
+				label = "0:APDP";
 				reg = <0x00d80000 0x00080000>;
 				read-only;
 			};
 			partition@00e00000 {
-				label = "0:tme";
+				label = "0:TME";
 				reg = <0x00e00000 0x00080000>;
 				read-only;
 			};
 			partition@00e80000 {
-				label = "0:tme_1";
+				label = "0:TME_1";
 				reg = <0x00e80000 0x00080000>;
 				read-only;
 			};
 			partition@00f00000 {
-				label = "0:rpm_1";
+				label = "0:RPM_1";
 				reg = <0x00f00000 0x00080000>;
 				read-only;
 			};
 			partition@00f80000 {
-				label = "0:rpm";
+				label = "0:RPM";
 				reg = <0x00f80000 0x00080000>;
 				read-only;
 			};
 			partition@01000000 {
-				label = "0:cdt_1";
+				label = "0:CDT_1";
 				reg = <0x01000000 0x00080000>;
 				read-only;
 			};
 			partition@01080000 {
-				label = "0:cdt";
+				label = "0:CDT";
 				reg = <0x01080000 0x00080000>;
 				read-only;
 			};
 			partition@01100000 {
-				label = "0:appsblenv";
+				label = "0:APPSBLENV";
 				reg = <0x01100000 0x00080000>;
 			};
 			partition@01180000 {
-				label = "0:appsbl_1";
+				label = "0:APPSBL_1";
 				reg = <0x01180000 0x00180000>;
 				read-only;
 			};
 			partition@01300000 {
-				label = "0:appsbl";
+				label = "0:APPSBL";
 				reg = <0x01300000 0x00180000>;
 				read-only;
 			};
 
 			art: partition@01480000 {
-				compatible = "nvmem-cells";
-				label = "0:art";
+				label = "0:ART";
 				reg = <0x01480000 0x00100000>;
 				read-only;
 
-				macaddr_wan: mac-address@0 {
-					reg = <0x0 0x6>;
+				nvmem-layout {
+					compatible = "fixed-layout";
+					#address-cells = <1>;
+					#size-cells = <1>;
+
+					macaddr_wan: base-mac@0 {
+						compatible = "mac-base";
+						reg = <0x0 0x6>;
+						#nvmem-cell-cells = <1>;
+					};
+
+					calibration_2g: calibration@1000 {
+						reg = <0x1000 0x20000>;
+					};
+
+					calibration_5g: calibration@4c000 {
+						reg = <0x4c000 0x20000>;
+					};
 				};
 			};
 
 			partition@01580000 {
-				label = "0:ethphyfw";
+				label = "0:ETHPHYFW";
 				reg = <0x01580000 0x00100000>;
 				read-only;
 			};
 			partition@01680000 {
-				label = "0:training";
+				label = "0:TRAINING";
 				reg = <0x01680000 0x00080000>;
 				read-only;
 			};
@@ -600,17 +618,17 @@
 				read-only;
 			};
 			partition@0f800000 {
-				label = "jio-reserved";
+				label = "Jio-Reserved";
 				reg = <0x0f800000 0x00200000>;
 				read-only;
 			};
 			partition@0fa00000 {
-				label = "mfg";
+				label = "MFG";
 				reg = <0x0fa00000 0x00200000>;
 				read-only;
 			};
 			partition@0fc00000 {
-				label = "0:bdf";
+				label = "0:BDF";
 				reg = <0x0fc00000 0x00200000>;
 				read-only;
 			};
@@ -623,9 +641,11 @@
 	wifi@c0000000 {
 		compatible = "qcom,cnss-qca9574", "qcom,ipq9574-wifi";
 		reg = <0xc0000000 0x1000000>;
-		qcom,board_id = <0x30>;
-		qcom,tgt-mem-mode = <0x02>;
 		status = "okay";
+		qcom,ath11k-fw-memory-mode = <2>;
+		nvmem-cells = <&macaddr_wan 2>, <&calibration_2g>;
+		nvmem-cell-names = "mac-address", "calibration";
+		qcom,ath11k-calibration-variant = "JIDU6J11";
 	};
 };
 
